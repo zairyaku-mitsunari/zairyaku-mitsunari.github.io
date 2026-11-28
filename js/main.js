@@ -23,8 +23,9 @@ import './core/category-store.js';
 import { openImport } from './ui/import.js';
 import { installNote } from './ui/device.js';
 import { importBackup } from './ui/backup.js';
+import { offerSetup } from './ui/setup.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.1';
 const NAV = [['home', 'ホーム'], ['assets', '資産管理'], ['history', '取引履歴'], ['analysis', '分析・軍議'], ['settings', '設定']];
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -34,7 +35,7 @@ const root = document.getElementById('app');
 const app = {
   version: VERSION, route: 'home', assetTab: 'accounts', month: today().slice(0, 7), scope: 'all',
   analysisTab: 'report', councilKind: 'monthly', goalTab: 'budget', span: 'month', custom: { start: '', end: '' },
-  calendarMonth: null, calendarDay: null, paymentSpan: 30, notifyPrefs: null, talking: false, keyword: '', deleted: null, message: '', store: null,
+  calendarMonth: null, calendarDay: null, paymentSpan: 30, notifyPrefs: null, talking: false, keyword: '', deleted: null, message: '', store: null, hidden: [],
   go(route, tab) {
     stopSpeech();
     stopListening();
@@ -111,8 +112,11 @@ async function start() {
   if (testing) (await import('../tests/uitest.js')).watchFirstPaint();
   if (!app.store.failure) await startLock(app); // 設定があれば、先に画面を隠してから描く
   app.render();
+  // 隠す機能の選び方は、最初の画面を出した後に読む
+  if (!app.store.failure) persistence.local('features').then((value) => { if (value?.hidden?.length) { app.hidden = value.hidden; app.render(); } }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
-  if (!app.store.failure && !testing) installNote(app); // ロック中は、ロック画面が前に出る
+  // ロック中は、ロック画面が前に出る。ホーム画面への追加の案内を出すときは、初期設定の案内は次の回にする
+  if (!app.store.failure && !testing && !installNote(app)) await offerSetup(app);
   if (!app.store.failure) { await startNotify(app); await startSync(app); if (app.notifyPrefs?.enabled) app.render(); }
   if (testing) (await import('../tests/uitest.js')).run(app, { importBackup });
   else if ('serviceWorker' in navigator) {

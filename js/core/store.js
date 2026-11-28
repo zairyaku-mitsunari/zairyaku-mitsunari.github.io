@@ -6,6 +6,7 @@ import { find, live, selectable, items, groups, addUnknownCategories } from './l
 import { redact } from './receipt.js';
 import { itemKey } from './classify.js';
 import { mergeLedgers, LISTS } from './merge.js';
+import { protect, GUARD } from './guard.js';
 
 export const SCHEMA_VERSION = 6;
 /** 版6で増えた一覧 */
@@ -348,7 +349,10 @@ export class Store {
 
   /** 別の端末の控えを合わせる（消さずに、新しい方を採用する）。原本は先に保存する。 */
   async merge(text, files = [], options = {}) {
-    const incoming = parseLedger(text);
+    // この端末でリセットして取り除いた記録は、利用者が選んだ場合だけ戻す
+    const guard = await this.guard();
+    const parsed = parseLedger(text);
+    const incoming = options.restoreRemoved || !guard ? parsed : protect(parsed, this.data, guard, { holds: false }).incoming;
     const preview = mergeLedgers(this.data, incoming, options);
     const needed = new Set(preview.data.receipts.flatMap((r) => r.files));
     const have = new Set((await this.persistence.fileSizes()).map((f) => f.name));
@@ -359,6 +363,7 @@ export class Store {
       parseLedger(JSON.stringify(result.data));
       await this.persistence.save(JSON.stringify(result.data), { keepAs: 'before-import' });
       this.data = result.data;
+      if (options.restoreRemoved) await this.forgetRemoved(result.data);
       this.onChange?.();
       return result;
     };
@@ -387,6 +392,18 @@ export class Store {
     return task;
   }
 
+  /** この端末でリセットした分の覚え書き（なければ null） */
+  async guard() { return (await this.persistence.local(GUARD)) ?? null; }
+
+  /** 利用者が戻した記録は、「取り除いた記録」の覚え書きから外す */
+  async forgetRemoved(data) {
+    const guard = await this.guard();
+    if (!guard) return;
+    const present = new Set(LISTS.flatMap((key) => data[key].map((x) => x.id)));
+    const ids = guard.ids.filter((id) => !present.has(id));
+    if (ids.length !== guard.ids.length) await this.persistence.setLocal(GUARD, { ...guard, ids });
+  }
+
   /** 書き出し用の文字列 */
   export() { return JSON.stringify(this.data, null, 1); }
 
@@ -398,6 +415,7 @@ export class Store {
       await this.persistence.save(JSON.stringify(incoming), { keepAs: 'before-import' });
       this.data = addUnknownCategories(incoming, this.defaults);
       this.failure = null;
+      await this.forgetRemoved(this.data);
     };
     const task = this.queue.then(run);
     this.queue = task.catch(() => {});

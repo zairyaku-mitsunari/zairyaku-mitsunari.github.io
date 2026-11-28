@@ -5,13 +5,13 @@ import { parseAmount, yen } from '../core/money.js';
 
 export const field = (label, control) => h('label', { className: 'field' }, h('span', {}, label), control);
 
-export function textField(label, initial = '', props = {}) {
+export function textField(label, initial = '', { shown, ...props } = {}) {
   const input = h('input', { type: 'text', value: initial ?? '', 'aria-label': label, ...props });
-  return { element: field(label, input), input, value: () => input.value.trim() };
+  return { element: field(shown ?? label, input), input, value: () => input.value.trim() };
 }
 
 /** 金額の欄。空欄は「未入力」（null）。 */
-export function moneyField(label, initial = null, { negative = false } = {}) {
+export function moneyField(label, initial = null, { negative = false, shown } = {}) {
   const input = h('input', { type: 'text', inputMode: negative ? 'text' : 'numeric', value: initial == null ? '' : String(initial), placeholder: '未入力', 'aria-label': label });
   const hint = h('small', { className: 'hint' });
   function read() {
@@ -23,10 +23,10 @@ export function moneyField(label, initial = null, { negative = false } = {}) {
     const parsed = parseAmount(text);
     return parsed.value ? { value: sign * parsed.value } : { error: parsed.error };
   }
-  const show = () => { const r = read(); hint.textContent = r.error ?? (r.value == null ? '' : yen(r.value)); hint.className = r.error ? 'hint error' : 'hint'; };
+  const show = () => { const r = read(); hint.textContent = r.error ?? (r.value == null ? '' : r.value === 0 ? '¥0（0円と入力。未入力とは区別します）' : yen(r.value)); hint.className = r.error ? 'hint error' : 'hint'; };
   input.addEventListener('input', show);
   show();
-  return { element: h('div', {}, field(label, input), hint), input, value: () => read().value ?? null, valid: () => !read().error };
+  return { element: h('div', {}, field(shown ?? label, input), hint), input, value: () => read().value ?? null, valid: () => !read().error };
 }
 
 export function dateField(label, initial = '') {
@@ -34,10 +34,10 @@ export function dateField(label, initial = '') {
   return { element: field(label, input), input, value: () => input.value || null };
 }
 
-export function selectField(label, options, initial = '') {
+export function selectField(label, options, initial = '', { shown } = {}) {
   const input = h('select', { 'aria-label': label }, options.map(([value, text]) => h('option', { value }, text)));
   input.value = initial ?? '';
-  return { element: field(label, input), input, value: () => input.value || null };
+  return { element: field(shown ?? label, input), input, value: () => input.value || null };
 }
 
 export function checkField(label, initial = false) {
@@ -45,9 +45,9 @@ export function checkField(label, initial = false) {
   return { element: h('label', { className: 'check' }, input, h('span', {}, label)), input, value: () => input.checked };
 }
 
-export function accountField(app, label, initial = '', { keep } = {}) {
+export function accountField(app, label, initial = '', { keep, shown } = {}) {
   const list = L.live(app.store.data.accounts).filter((a) => !a.isArchived || a.id === initial || a.id === keep);
-  return selectField(label, [['', '未選択'], ...list.map((a) => [a.id, a.name])], initial);
+  return selectField(label, [['', '未選択'], ...list.map((a) => [a.id, a.name])], initial, { shown });
 }
 
 /** 支払い方法（口座かカードのどちらか） */

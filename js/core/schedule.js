@@ -1,7 +1,7 @@
 // 固定費・サブスク・保険・負債の予定と集計（Swift版の Schedule と同じ規則）
 import { addDays, addMonths, monthDay, monthOf, parts } from './date.js';
 import { live, find } from './ledger.js';
-import { bills } from './finance.js';
+import { bills, isConfigured } from './finance.js';
 
 export const KINDS = { fixed: '固定費', subscription: 'サブスク', insurance: '保険', loan: '負債・ローン' };
 export const CYCLES = { monthly: '毎月', everyTwoMonths: '2か月ごと', quarterly: '3か月ごと', halfYearly: '半年ごと', yearly: '年1回', once: '一括（1回だけ）' };
@@ -83,6 +83,13 @@ export function liabilities(data) {
     if (balance) loans += balance.amount; else unknownLoans += 1;
   }
   return { cards, loans, unknownLoans, total: cards + loans };
+}
+
+/** 負債の金額が分かるか。締め日のあるカードも残高のあるローンもないのに、カードやローンの登録がある場合は「未入力」。 */
+export function debtKnown(data) {
+  const cards = live(data.cards).filter((c) => !c.isArchived);
+  const loans = live(data.recurringCosts).filter((c) => c.kind === 'loan');
+  return liabilities(data).total !== 0 || cards.some(isConfigured) || loans.some((c) => loanBalance(data, c)) || (!cards.length && !loans.length);
 }
 
 export const isLinked = (data, entryID) => live(data.recurringPayments).some((p) => p.entryID === entryID);

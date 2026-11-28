@@ -5,6 +5,7 @@ import { SyncEngine } from '../core/sync/engine.js';
 import { makeKey, formatKey, parseKey } from '../core/sync/crypto.js';
 import { categoryName, kindTitle, live } from '../core/ledger.js';
 import { yen } from '../core/money.js';
+import { jpDay } from '../core/date.js';
 
 let engine = null;
 let timer = null;
@@ -15,6 +16,15 @@ export const DELAY = { afterChange: 5000, minimum: 20000, dailyLimit: 300 };
 const saver = (app) => (session) => app.store.persistence.setLocal('sync', session);
 const make = (app, session) => new SyncEngine({ store: app.store, send: app.syncSend, session, saveSession: saver(app) });
 export const syncEngine = () => engine;
+
+/** この端末の同期を解除する（置き場の内容と、ほかの端末は変えない）。途中の同期は終わるのを待つ。 */
+export async function disconnectSync(app) {
+  clearTimeout(timer);
+  const current = engine;
+  engine = null;
+  if (current?.running) await current.running.catch(() => {});
+  await app.store.persistence.setLocal('sync', null);
+}
 
 /** バックアップで置き換えた後に呼ぶ */
 export async function afterReplace(app) {
@@ -59,7 +69,7 @@ export async function syncNow(app, { automatic = false, allowShrink = false } = 
   return result;
 }
 
-const when = (time) => new Date(time).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (time) => new Date(time).toLocaleString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function syncPanel(app) {
   if (!app.syncSend) {
@@ -197,7 +207,7 @@ const NAMES = { transactions: '取引', categories: '項目', accounts: '口座'
 
 function summaryOf(app, list, value) {
   if (list === 'settings') return '集計期間などの設定';
-  const parts = [value.deletedAt != null ? '削除' : null, value.day, value.kind && kindTitle[value.kind], value.amount != null ? yen(value.amount) : null,
+  const parts = [value.deletedAt != null ? '削除' : null, value.day && jpDay(value.day), value.kind && kindTitle[value.kind], value.amount != null ? yen(value.amount) : null,
     value.targetAmount != null ? yen(value.targetAmount) : null, value.plannedAmount != null ? yen(value.plannedAmount) : null, value.name ?? value.storeName, value.memo,
     value.categoryID ? categoryName(app.store.data, value.categoryID) : null];
   return parts.filter(Boolean).join('　') || '（内容の概要はありません）';

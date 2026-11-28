@@ -5,7 +5,7 @@
 // 後からその支払いを記録するときは、同じ額を不明金から差し引く。
 import { live, find, includesScope, isUnknownCategory, UNKNOWN } from './ledger.js';
 import { balance, periodRange } from './finance.js';
-import { isDay, addMonths, inRange } from './date.js';
+import { isDay, addMonths, inRange, jpDay } from './date.js';
 import { yen, MAXIMUM } from './money.js';
 import { Store, LedgerError } from './store.js';
 
@@ -31,7 +31,7 @@ export function plan(data, accountID, day, actual, today) {
   if (!isDay(day ?? '')) return { error: '日付を指定してください。' };
   if (day > today) return { error: '今日より後の日付は指定できません。' };
   if (account.openingBalance == null) return { error: '先に、この口座の初期残高を入力してください（帳簿の残高が分かりません）。', needsBalance: true };
-  if (account.openingDay && day < account.openingDay) return { error: `基準日（${account.openingDay}）より前の日付は指定できません。` };
+  if (account.openingDay && day < account.openingDay) return { error: `開始日（${jpDay(account.openingDay)}）より前の日付は指定できません。` };
   const later = live(data.transactions).filter((t) => isUnknown(data, t) && t.accountID === accountID && t.day > day);
   if (later.length) return { error: 'この日より後に、不明金の記録があります。日付を新しくするか、先にその記録を直してください（二重になるのを防ぎます）。' };
   const book = balance(data, account, day);
@@ -144,7 +144,7 @@ function unknownRecord(data, id) {
 /** 使途が分かった分の日付は、残高を合わせた日まで（後の日付にすると、合わせた残高がずれる） */
 function earlier(day, record) {
   if (!isDay(day ?? '')) throw new LedgerError('日付を指定してください。');
-  if (day > record.day) throw new LedgerError(`日付は、不明金を記録した日（${record.day}）までにしてください。`);
+  if (day > record.day) throw new LedgerError(`日付は、不明金を記録した日（${jpDay(record.day)}）までにしてください。`);
 }
 
 Object.assign(Store.prototype, {

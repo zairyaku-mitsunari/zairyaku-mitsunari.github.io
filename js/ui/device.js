@@ -89,6 +89,8 @@ export function devicePanel(app) {
   }, 'outline', { id: 'copy-device' });
   return panel('iPhoneに入れる・端末の確認',
     where.standalone ? note('ホーム画面のアプリとして開いています。', 'message') : [note(SEPARATE, where.ios ? 'note warn' : 'note'), h('details', { id: 'install-steps' }, h('summary', {}, 'ホーム画面に追加する手順（iPhone）'), steps()), note('Mac：Safariの「ファイル」→「Dockに追加」。')],
-    list, h('div', { className: 'actions start' }, prepare, button('確認し直す', refresh, 'outline', { id: 'recheck-device' }), copy), status,
-    note('確認結果に、お金の記録は含みません。自動で送ることもありません。'));
+    h('div', { className: 'actions start' }, prepare), status,
+    h('details', { id: 'device-info' }, h('summary', {}, '端末の確認（くわしい情報。ふだんは見なくて大丈夫です）'), list,
+      h('div', { className: 'actions start' }, button('確認し直す', refresh, 'outline', { id: 'recheck-device' }), copy),
+      note('確認結果に、お金の記録は含みません。自動で送ることもありません。')));
 }

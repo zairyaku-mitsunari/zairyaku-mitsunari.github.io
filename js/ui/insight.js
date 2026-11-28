@@ -9,7 +9,7 @@ import { EXAMPLES } from '../core/consult.js';
 import { respond } from '../core/assistant.js';
 import * as ear from './listen.js';
 import { yen } from '../core/money.js';
-import { today, monthTitle } from '../core/date.js';
+import { today, monthTitle, jpDay, jpText } from '../core/date.js';
 
 /** 読み上げの操作 */
 export function speechControls(lines) {
@@ -22,9 +22,9 @@ export function speechControls(lines) {
     button('🔊 読み上げ', start, 'outline small'), button('一時停止', voice.pause, 'outline small'), button('再開', voice.resume, 'outline small'), button('停止', voice.stop, 'outline small')), message);
 }
 
-const reportBody = (r) => h('div', { className: 'report' }, h('h2', {}, reportTitle(r)), h('p', { className: 'note' }, `作成日 ${r.createdDay}`),
-  r.sections.map((s) => panel(s.title, s.lines.map((line) => h('p', { className: 'message' }, line)))));
-const reportLines = (r) => [reportTitle(r), ...r.sections.flatMap((s) => [s.title, ...s.lines])];
+const reportBody = (r) => h('div', { className: 'report' }, h('h2', {}, reportTitle(r)), h('p', { className: 'note' }, `作成日 ${jpDay(r.createdDay)}`),
+  r.sections.map((s) => panel(s.title, s.lines.map((line) => h('p', { className: 'message' }, jpText(line))))));
+const reportLines = (r) => [reportTitle(r), ...r.sections.flatMap((s) => [s.title, ...s.lines.map(jpText)])];
 
 export function councilView(app) {
   const { data } = app.store;
@@ -38,7 +38,7 @@ export function councilView(app) {
       button('この軍議を保存', async () => { if (await app.perform(() => app.store.saveCouncil(current))) app.toast('軍議を保存しました。'); }, 'gold', { id: 'save-council' }),
       button('印刷・PDFにする', () => window.print(), 'outline')),
     reportBody(current),
-    panel('保存した軍議', saved.length ? saved.slice(0, 50).map((r) => h('div', { className: 'due' }, h('span', {}, reportTitle(r), h('small', {}, `作成日 ${r.createdDay}`)),
+    panel('保存した軍議', saved.length ? saved.slice(0, 50).map((r) => h('div', { className: 'due' }, h('span', {}, reportTitle(r), h('small', {}, `作成日 ${jpDay(r.createdDay)}`)),
       button('開く', () => savedSheet(app, r), 'outline small', { 'aria-label': `${reportTitle(r)}を開く` }))) : note('保存した軍議はまだありません。')));
 }
 
@@ -72,7 +72,7 @@ export function adviceView(app) {
     panel('見直しの候補', row('件数', `${list.items.length}件`), row('削減できる可能性（年・推定）', yen(list.yearlySaving), 'large income'),
       note('記録と登録内容から機械的に見つけた候補です。不要かどうかは、あなたが決めてください。同じ対象の削減額は1回だけ数えます。支出の分類は「設定」→「項目の管理」で変えられます。')),
     list.items.length ? h('div', { className: 'cards' }, list.items.map(card)) : panel(null, note('今の記録からは、見直し候補は見つかりません。記録が増えると、比べられることが増えます。', 'message')),
-    done.length ? panel('実行した改善と、その後の実績', done.map((r) => h('div', { className: 'due' }, h('span', {}, r.improvement.title, h('small', {},
+    done.length ? panel('実行した改善と、その後の実績', done.map((r) => h('div', { className: 'due' }, h('span', {}, jpText(r.improvement.title), h('small', {},
       r.saved == null ? (r.months ? '金額を比べられない提案です' : '次の月度が終わると、実績を比べます') : `${monthTitle(r.improvement.startMonth)}度の後の${r.months}か月度：${r.saved >= 0 ? `削減 ${yen(r.saved)}` : `増加 ${yen(-r.saved)}`}`)),
     button('取り消す', undo(r.improvement.id), 'outline small', { 'aria-label': `${r.improvement.title}の実行を取り消す` }))), note('実績の差には、ほかの理由で増減した分も含まれます。')) : null,
     list.hidden.length ? panel('対象外にした候補', list.hidden.map((f) => h('div', { className: 'due' }, h('span', {}, f.title),

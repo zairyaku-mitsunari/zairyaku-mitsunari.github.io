@@ -9,18 +9,22 @@ import { syncPanel } from './sync.js';
 import { notifyPanel } from './notify.js';
 import { devicePanel } from './device.js';
 import { csvSheet } from './export.js';
+import { resetPanel, choice } from './reset.js';
+import { setupGuide, featureSheet } from './setup.js';
+import { helpSheet } from './help.js';
 import { BASES } from '../core/payroll.js';
 import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import { yen } from '../core/money.js';
-import { today, monthTitle, shortRange, weekdayName, parts } from '../core/date.js';
+import { today, monthTitle, shortRange, weekdayName, parts, jpDay, jpShort } from '../core/date.js';
 
 export function periodBar(app) {
   const { data } = app.store;
   const calendar = F.effectiveBasis(data) === 'calendar';
   return h('div', { className: 'panel periodbar' },
     button('‹', () => app.shiftMonth(-1), 'step', { 'aria-label': '前の月' }),
-    h('strong', {}, calendar ? monthTitle(app.month) : `${monthTitle(app.month)}度（${shortRange(F.periodRange(app.month, data))}）`),
+    // 月度の期間は、2行目に分けて出す（途中で折り返さない）
+    h('strong', {}, calendar ? monthTitle(app.month) : [`${monthTitle(app.month)}度`, h('small', {}, shortRange(F.periodRange(app.month, data)))]),
     button('›', () => app.shiftMonth(1), 'step', { 'aria-label': '次の月' }), app.scopeSelect());
 }
 
@@ -29,7 +33,7 @@ export function entryRow(app, t, onClick = () => app.edit(t)) {
   const sign = t.kind === 'expense' ? '-' : t.kind === 'income' || t.kind === 'refund' ? '+' : '';
   const detail = [t.storeName, t.accountID || t.cardID ? L.sourceName(data, t) : '', t.memo].filter(Boolean).join('・');
   return h('button', { type: 'button', className: 'entry', onclick: onClick },
-    h('span', { className: 'date' }, `${parts(t.day)[1]}/${parts(t.day)[2]}`, h('small', {}, weekdayName(t.day))),
+    h('span', { className: 'date' }, jpShort(t.day), h('small', {}, weekdayName(t.day))),
     h('span', { className: 'what' }, h('b', {}, L.entryTitle(data, t), t.kind === 'refund' ? '（返金）' : '', t.receiptID ? ' 📎' : ''), h('small', {}, detail)),
     h('span', { className: `money ${t.kind}` }, sign + yen(t.amount)));
 }
@@ -42,7 +46,9 @@ export function historyView(app) {
     const { data } = app.store;
     const found = L.search(data, L.inPeriod(data, F.periodRange(app.month, data), app.scope), app.keyword).sort(L.newestFirst);
     const sum = (kinds) => found.filter((t) => kinds.includes(t.kind)).reduce((s, t) => s + (t.kind === 'refund' ? -t.amount : t.amount), 0);
-    totals.textContent = `${found.length}件　収入 ${yen(sum(['income']))}　支出 ${yen(sum(['expense', 'refund']))}`;
+    // 記録がないことと、合計が0円であることを分ける
+    const shown = (kinds) => (found.some((t) => kinds.includes(t.kind)) ? yen(sum(kinds)) : '記録なし');
+    totals.textContent = `${found.length}件　収入 ${shown(['income'])}　支出 ${shown(['expense', 'refund'])}`;
     list.replaceChildren(...(found.length ? found.map((t) => entryRow(app, t)) : [note('この条件の記録はありません。')]));
   }
   draw();
@@ -65,11 +71,14 @@ export function settingsView(app) {
   const unlinked = app.store.unlinkedReceipts();
   return h('div', { className: 'screen' },
     screenHead('settings'),
+    panel('はじめての方へ',
+      choice('初期設定ガイド', '開始日、現金・銀行・電子マネーの残高、カードの未払い、給料日を順番に設定します。必要な所だけで大丈夫です。', () => setupGuide(app), { id: 'open-setup' }, 'gold'),
+      choice('ことばの説明', '未入力・不明金・初期残高・残高を合わせる などの意味です。', () => helpSheet(), { id: 'open-help' }),
+      choice('使う機能を選ぶ', '使わないタブ（カード・保険・負債など）を隠します。記録は消えません。', () => featureSheet(app), { id: 'open-features' })),
     panel('家計の設定',
       row('集計期間', BASES[F.effectiveBasis(data)]),
-      h('div', { className: 'actions start' },
-        button('給料日・締め日と集計期間', () => paydaySheet(app), 'outline', { id: 'open-payday' }),
-        button('項目の管理', () => categoryManager(app), 'outline', { id: 'open-categories' }))),
+      choice('給料日・締め日と集計期間', '給料の予定と、ひと月の区切り方を決めます。', () => paydaySheet(app), { id: 'open-payday' }),
+      choice('項目の管理', '支出・収入の項目を追加・変更します。使わない項目は非表示にできます。', () => categoryManager(app), { id: 'open-categories' })),
     notifyPanel(app),
     lockPanel(app),
     devicePanel(app),
@@ -78,17 +87,16 @@ export function settingsView(app) {
     panel('バックアップと復元',
       note(app.syncSend ? '自動同期とは別に、バックアップもこまめに書き出してください。同期の置き場と端末の両方に何かあった場合に備えられます。'
         : '記録はこの端末のブラウザの中だけに保存し、外部には送りません。iPhoneとMacの自動同期はまだ接続していません。別の端末へ移すときは、書き出して、相手の端末で「合わせる」を選びます。', 'message'),
-      row('最後に書き出した日', last ?? 'まだありません'), status,
-      h('div', { className: 'actions start' },
-        button('バックアップを書き出す', () => openExport(app), 'gold', { id: 'export' }),
-        button('ファイルから取り込む', () => picker.click()),
-        button('取り込み前の状態に戻す', async () => {
-          const old = await app.store.persistence.backup('before-import');
-          if (!old) { app.fail('取り込み前の控えはありません。'); return; }
-          await importBackup(app, old);
-        }),
-        button('端末の控えから戻す', () => keptCopies(app), 'outline', { id: 'kept-copies' }),
-        button('CSV出力', () => csvSheet(app), 'outline', { id: 'settings-csv' })), picker,
+      row('最後に書き出した日', last ? jpDay(last) : 'まだありません'), status,
+      choice('バックアップを書き出す', '記録とレシートを1つのファイルにします。こまめに行ってください。', () => openExport(app), { id: 'export' }, 'gold'),
+      choice('ファイルから取り込む', '書き出したファイルを、今の記録に「合わせる」か「置き換える」かを選んで取り込みます。', () => picker.click()),
+      choice('取り込み前の状態に戻す', '最後に取り込む前の内容に戻します。', async () => {
+        const old = await app.store.persistence.backup('before-import');
+        if (!old) { app.fail('取り込み前の控えはありません。'); return; }
+        await importBackup(app, old);
+      }),
+      choice('端末の控えから戻す', 'この端末に自動で残した控えの一覧から戻します。', () => keptCopies(app), { id: 'kept-copies' }),
+      choice('CSV出力', '表計算ソフトで開ける一覧を書き出します（取り込み直しはできません）。', () => csvSheet(app), { id: 'settings-csv' }), picker,
       note('Mac版（Swift）のデータは「~/Library/Application Support/Mitsunari/ledger.json」です。このファイルも取り込めます（レシート画像は含まれません）。')),
     panel('レシート・明細',
       button('レシート・明細を読み取る', () => openImport(app), 'outline', { id: 'settings-import' }),
@@ -102,7 +110,8 @@ export function settingsView(app) {
           app.render();
         }, 'danger')] : null,
       note('撮影・取り込んだ画像は写真アプリに保存せず、写真アプリの画像を削除することもありません。')),
-    panel('まだ使えない機能', note('自動同期の接続（置き場の準備は承認後）、生成AIとの会話、アプリを閉じている間の通知（カレンダーへの書き出しで代用）、暗号化されたPDF、台形に写った写真の補正。', 'message')),
+    resetPanel(app),
+    panel('まだ使えない機能', note('自動同期の接続（置き場の準備は承認後）、生成AIとの会話、アプリを閉じている間の通知（カレンダーへの書き出しで代用）、暗号化されたPDF。', 'message')),
     panel('このアプリについて', note(`財略三成　財務軍略　Web版 ${app.version}`, 'message'), note('財を治め、未来を築く。'),
-      note('文字認識：Tesseract.js（Apache-2.0）を端末内で使用。')));
+      note('文字認識：PaddleOCR（Apache-2.0）と ONNX Runtime Web（MIT）を端末内で使用。予備に Tesseract.js（Apache-2.0）。')));
 }

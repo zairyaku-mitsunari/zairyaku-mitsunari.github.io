@@ -3,7 +3,7 @@
 import { addMonths, addDays } from './date.js';
 import { live, find, inPeriod } from './ledger.js';
 import { periodRange, monthContaining, balance, totalAssets, isConfigured } from './finance.js';
-import { liabilities, plannedTotal } from './schedule.js';
+import { liabilities, debtKnown, plannedTotal } from './schedule.js';
 import { baseline, spent } from './planning.js';
 import { yen } from './money.js';
 
@@ -89,7 +89,8 @@ export function diagnose(data, today, scope = 'all') {
 
   const assets = totalAssets(data, today).amount;
   const debt = liabilities(data);
-  if (assets != null && assets > 0) {
+  if (!debtKnown(data)) unknown('debt', '資産に対する負債の割合', 'カードの締め日か、ローンの残高が未入力です。');
+  else if (assets != null && assets > 0) {
     add('debt', '資産に対する負債の割合', percent(debt.total, assets), debt.total > assets ? 'warn' : 'info', `負債 ${yen(debt.total)} ÷ 総資産 ${yen(assets)}`,
       debt.unknownLoans ? `元本残高が未入力のローン${debt.unknownLoans}件は含みません。` : '住宅ローンがある場合は、割合が大きくなるのが普通です。');
   } else unknown('debt', '資産に対する負債の割合', '口座の初期残高が未入力です。');

@@ -7,7 +7,7 @@ import * as L from '../core/ledger.js';
 import * as P from '../core/planning.js';
 import { outlook } from '../core/payroll.js';
 import { yen, signed } from '../core/money.js';
-import { today, monthTitle } from '../core/date.js';
+import { today, monthTitle, jpDay, jpRange } from '../core/date.js';
 
 const title = (text, ...controls) => h('div', { className: 'panel-head' }, h('h2', {}, text), ...controls);
 export const meter = (percent, over, label) => h('div', { className: 'track', role: 'img', 'aria-label': label }, h('div', { className: over ? 'fill over' : 'fill', style: { width: `${Math.min(100, Math.max(0, percent))}%` } }));
@@ -26,12 +26,12 @@ function outlookPanel(app) {
       h('div', { className: 'actions start' }, button('給料日を設定', () => paydaySheet(app), 'outline', { id: 'setup-payday' })));
   }
   return panel('給料日までの見通し（予定からの目安）',
-    row('次の給料日', `${view.payday.day}（あと${view.daysLeft}日）`),
+    row('次の給料日', `${jpDay(view.payday.day)}（あと${view.daysLeft}日）`),
     row('現金・口座の残高', view.balance == null ? '未入力' : yen(view.balance)),
     row('給料日の前日までの予定の支払い', yen(view.scheduled)),
     view.available == null ? note('口座の初期残高を入力すると、使える目安を計算します。', 'note warn')
       : [row(view.isShort ? '不足する見込み' : '使える目安', yen(Math.abs(view.available)), view.isShort ? 'large expense' : 'large income'), view.isShort ? null : row('1日あたり', yen(view.perDay))],
-    view.unknownCount || view.unknownAccounts ? note(`金額未定の予定${view.unknownCount}件と、残高未入力の口座${view.unknownAccounts}件は含みません。`) : null);
+    view.unknownCount || view.unknownAccounts ? note(`${[view.unknownCount ? `金額未定の予定${view.unknownCount}件` : null, view.unknownAccounts ? `残高未入力の口座${view.unknownAccounts}件` : null].filter(Boolean).join('と、')}は含みません。`) : null);
 }
 
 function budgets(app) {
@@ -49,7 +49,7 @@ function budgets(app) {
       row('消化率', `${s.percent}%`), s.over ? row('超過', yen(s.over), 'expense') : row('残り', yen(s.remaining), 'income'),
       s.forecast ? [row(`${yearly ? '年' : '期間'}末の予測`, yen(s.forecast.amount), s.willExceed ? 'net' : ''), s.willExceed ? note('このままだと予算を超える見込みです。', 'note warn') : null,
         note(`予測 ＝ 実績＋残りの予定 ${yen(s.forecast.planned)}＋ほかの支出の見込み ${yen(s.forecast.variableRest)}${s.forecast.unknown ? `（金額未定の予定${s.forecast.unknown}件を除く）` : ''}`)] : null,
-      row(yearly ? '前の年' : '前の期間', `${yen(s.previous)}（差 ${signed(s.used - s.previous)}）`), note(`${s.range.start} 〜 ${s.range.end}`));
+      row(yearly ? '前の年' : '前の期間', `${yen(s.previous)}（差 ${signed(s.used - s.previous)}）`), note(jpRange(s.range.start, s.range.end)));
     })) : panel(null, note('予算はまだありません。支出全体や項目ごとに、月間・年間の予算を決められます。', 'message')));
 }
 
@@ -90,7 +90,7 @@ function goals(app) {
     return h('section', { className: 'panel' }, title(goal.name, goal.isArchived ? h('small', {}, '終了') : null, button('編集', () => goalEditor(app, goal), 'outline small', { 'aria-label': `目標${goal.name}を編集` })),
       s.saved == null ? note('口座の初期残高が未入力のため、現在の金額が分かりません。', 'note warn') : [
         row('現在の金額', yen(s.saved), 'large'), row('目標の金額', yen(goal.targetAmount)), meter(s.percent, false, `目標の${s.percent}%`), row('達成率', `${s.percent}%`), row('残り', yen(s.remaining)),
-        goal.targetDay ? row('期限', `${goal.targetDay}${s.overdue ? '（過ぎています）' : s.monthsLeft ? `（あと${s.monthsLeft}か月）` : ''}`) : null,
+        goal.targetDay ? row('期限', `${jpDay(goal.targetDay)}${s.overdue ? '（過ぎています）' : s.monthsLeft ? `（あと${s.monthsLeft}か月）` : ''}`) : null,
         s.required ? row('毎月の必要額', yen(s.required)) : null,
         row('直近3か月の増え方（月平均）', s.pace == null ? '記録が足りません' : signed(s.pace)),
         s.remaining ? row('このペースの達成予定', s.reachMonth ? monthTitle(s.reachMonth) : '計算できません') : note('達成しました。')],
@@ -145,11 +145,11 @@ function depositSheet(app, goalID) {
           try { requireValid(amount); await app.store.addDeposit(goalID, { day: day.value(), amount: amount.value() ?? 0, memo: memo.value() }); draw(); } catch (error) { failure.textContent = error.message; }
         }, 'gold', { id: 'add-deposit' })),
         note('目標のための記録です。収入・支出や口座の残高は変わりません。'),
-        panel('これまでの記録', list.length ? list.map((d) => h('div', { className: 'due' }, h('span', {}, d.day, d.memo ? h('small', {}, d.memo) : null), h('span', {}, signed(d.amount)),
+        panel('これまでの記録', list.length ? list.map((d) => h('div', { className: 'due' }, h('span', {}, jpDay(d.day), d.memo ? h('small', {}, d.memo) : null), h('span', {}, signed(d.amount)),
           button('削除', async () => {
-            if (!(await confirmSheet('この積み立ての記録を削除しますか？', `${d.day}　${signed(d.amount)}`, '削除する'))) return;
+            if (!(await confirmSheet('この積み立ての記録を削除しますか？', `${jpDay(d.day)}　${signed(d.amount)}`, '削除する'))) return;
             try { await app.store.deleteDeposit(d.id); draw(); } catch (error) { failure.textContent = error.message; }
-          }, 'outline small', { 'aria-label': `${d.day}の積み立てを削除` }))) : note('記録はありません。')));
+          }, 'outline small', { 'aria-label': `${jpDay(d.day)}の積み立てを削除` }))) : note('記録はありません。')));
     }
     draw();
     return h('div', {}, body, h('div', { className: 'actions' }, button('閉じる', () => { close(); app.render(); }, 'gold')));
@@ -171,6 +171,6 @@ function simulationSheet(app, goal, state) {
     for (const f of [current, extra, cut]) f.input.addEventListener('input', draw);
     draw();
     return h('div', {}, note(`${goal.name}　残り ${yen(state.remaining)}`, 'message'), current.element, extra.element, cut.element, result,
-      note('利息や値上がりは考えない単純な計算です。この試算は保存しません。'), h('div', { className: 'actions' }, button('閉じる', close, 'gold')));
+      note('空欄は0円として計算します。利息や値上がりは考えない単純な計算です。この試算は保存しません。'), h('div', { className: 'actions' }, button('閉じる', close, 'gold')));
   }, { head: 'goals' });
 }

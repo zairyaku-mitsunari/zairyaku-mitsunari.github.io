@@ -1,8 +1,8 @@
 // 財務軍議：記録と予定から計算した報告。AIは使わない。
-import { addDays, addMonths, daysBetween, monthTitle, shortRange } from './date.js';
+import { addDays, addMonths, daysBetween, monthTitle, shortRange, jpDay, jpRange } from './date.js';
 import { live, find, summary, expenseByCategory, categoryName } from './ledger.js';
 import { periodRange, monthContaining, totalAssets, bills, isConfigured } from './finance.js';
-import { unpaid, liabilities } from './schedule.js';
+import { unpaid, liabilities, debtKnown } from './schedule.js';
 import { pending, outlook } from './payroll.js';
 import { budgetStatuses, goalStatus, activeGoals, SCOPES } from './planning.js';
 import { findings } from './advice.js';
@@ -45,7 +45,7 @@ export function report(data, kind, today, scope = 'all') {
     `${inName} ${yen(now.income)}${against(now.income, before.income)}`,
     `${outName} ${yen(now.expense)}${against(now.expense, before.expense)}`,
     `${netName} ${signed(now.net)}${compared ? `（前の期間 ${signed(before.net)}）` : ''}`,
-    compared ? `比べた期間：${previous.start}〜${previous.end}（同じ日数）` : `前の期間（${previous.start}〜${previous.end}）の記録がないため、比較はできません。`,
+    compared ? `比べた期間：${jpRange(previous.start, previous.end)}（同じ日数）` : `前の期間（${jpRange(previous.start, previous.end)}）の記録がないため、比較はできません。`,
   ]);
   const top = expenseByCategory(data, range, scope).filter((x) => x.amount > 0).slice(0, 3);
   add(`${outName}の多い項目`, top.map((x, i) => `${i + 1}. ${categoryName(data, x.categoryID)} ${yen(x.amount)}`));
@@ -57,7 +57,7 @@ export function report(data, kind, today, scope = 'all') {
   const debt = liabilities(data);
   add('資産と負債（全体・今日時点）', [
     `総資産 ${assets.amount == null ? '未入力' : yen(assets.amount)}`,
-    `負債 ${yen(debt.total)}（カード未払い ${yen(debt.cards)}、ローン ${yen(debt.loans)}）`,
+    debtKnown(data) ? `負債 ${yen(debt.total)}（カード未払い ${yen(debt.cards)}、ローン ${yen(debt.loans)}）` : '負債 未入力',
     assets.amount == null ? null : `純資産 ${yen(assets.amount - debt.total)}`,
   ].filter(Boolean));
 
@@ -87,13 +87,13 @@ export function report(data, kind, today, scope = 'all') {
     if (o.dueDay >= today) schedule.push([o.dueDay, `支払い予定 ${cost.name} ${cost.plannedAmount == null ? '金額未定' : yen(cost.plannedAmount)}${cost.cardID ? '（カード払い）' : ''}`]);
   }
   schedule.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  add(`今後${AHEAD[kind]}日の予定（実績ではありません）`, schedule.slice(0, 20).map(([day, text]) => `${day} ${text}`).concat(schedule.length > 20 ? [`ほか${schedule.length - 20}件`] : []));
+  add(`今後${AHEAD[kind]}日の予定（実績ではありません）`, schedule.slice(0, 20).map(([day, text]) => `${jpDay(day)} ${text}`).concat(schedule.length > 20 ? [`ほか${schedule.length - 20}件`] : []));
 
   const view = outlook(data, today);
   add('資金の見通し', view ? [
     view.available == null ? '口座の残高が未入力のため、不足するかどうかは分かりません。'
-      : view.isShort ? `次の給料日（${view.payday.day}）までに ${yen(-view.available)} 不足する予定です。`
-        : `次の給料日（${view.payday.day}）まで${view.daysLeft}日。予定の支払い後に使える目安は ${yen(view.available)}（1日あたり ${yen(view.perDay)}）。`,
+      : view.isShort ? `次の給料日（${jpDay(view.payday.day)}）までに ${yen(-view.available)} 不足する予定です。`
+        : `次の給料日（${jpDay(view.payday.day)}）まで${view.daysLeft}日。予定の支払い後に使える目安は ${yen(view.available)}（1日あたり ${yen(view.perDay)}）。`,
   ] : []);
 
   const advice = findings(data, today, scope);
@@ -117,7 +117,7 @@ export function report(data, kind, today, scope = 'all') {
   return { kind, scope, start: range.start, end: range.end, createdDay: today, sections };
 }
 
-export const reportTitle = (r) => `${COUNCILS[r.kind] ?? '軍議'}（${r.start === r.end ? r.start : `${r.start}〜${r.end}`}・${SCOPES[r.scope]}）`;
+export const reportTitle = (r) => `${COUNCILS[r.kind] ?? '軍議'}（${jpRange(r.start, r.end)}・${SCOPES[r.scope]}）`;
 export const reportText = (r) => [reportTitle(r), ...r.sections.flatMap((s) => [`【${s.title}】`, ...s.lines])].join('\n');
 
 Object.assign(Store.prototype, {

@@ -22,6 +22,8 @@ export class MemoryPersistence {
   async file(name) { return this.files.get(name) ?? null; }
   async deleteFiles(names) { for (const n of names) this.files.delete(n); }
   async fileSizes() { return [...this.files].map(([name, data]) => ({ name, size: data.byteLength ?? data.size ?? 0 })); }
+  /** 端末の控え・原本・端末ごとの設定を消す（keep の名前の設定は残す）。記録の保存は消さない。 */
+  async wipe(keep = []) { this.backups.clear(); this.files.clear(); for (const key of [...this.locals.keys()]) if (!keep.includes(key)) this.locals.delete(key); }
 }
 
 const done = (request) => new Promise((resolve, reject) => {
@@ -100,6 +102,21 @@ export class IndexedDBPersistence {
       if (value == null) tx.objectStore('kv').delete(`local-${key}`); else tx.objectStore('kv').put(value, `local-${key}`);
       tx.oncomplete = resolve;
       tx.onabort = tx.onerror = () => reject(new LedgerError('設定を保存できませんでした。'));
+    });
+  }
+
+  /** 端末の控え・原本・端末ごとの設定を消す（keep の名前の設定は残す）。記録の保存は消さない。 */
+  async wipe(keep = []) {
+    const db = await this.open();
+    const kept = new Set(['ledger', ...keep.map((k) => `local-${k}`)]);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['kv', 'backups', 'files'], 'readwrite');
+      tx.objectStore('backups').clear();
+      tx.objectStore('files').clear();
+      const kv = tx.objectStore('kv');
+      kv.getAllKeys().onsuccess = (event) => { for (const key of event.target.result) if (!kept.has(key)) kv.delete(key); };
+      tx.oncomplete = resolve;
+      tx.onabort = tx.onerror = () => reject(new LedgerError('端末の控えを消せませんでした。'));
     });
   }
 

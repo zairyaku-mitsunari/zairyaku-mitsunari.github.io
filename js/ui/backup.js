@@ -2,11 +2,12 @@
 import { h, button, sheet, panel, row, note, confirmSheet, saveFile } from './dom.js';
 import * as L from '../core/ledger.js';
 import { yen } from '../core/money.js';
-import { today } from '../core/date.js';
+import { today, jpDay } from '../core/date.js';
 import { monthContaining } from '../core/finance.js';
 import { parseLedger } from '../core/store.js';
 import { makeBackup, encrypt, readBackup, isEncrypted } from '../core/backup.js';
 import { mergeLedgers } from '../core/merge.js';
+import { protect } from '../core/guard.js';
 import { afterReplace } from './sync.js';
 
 const deliver = (text, name) => saveFile(text, name, 'application/json');
@@ -17,7 +18,8 @@ export async function exportBackup(app, password) {
   return { body, name: `zairyaku-backup-${today()}${password ? '-encrypted' : ''}.json`, count, missing };
 }
 
-export function openExport(app) {
+/** onDone は、ファイルを渡せたときだけ呼ぶ */
+export function openExport(app, { onDone } = {}) {
   sheet('バックアップを書き出す', (close) => {
     const first = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': '合言葉（8文字以上）' });
     const second = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': '合言葉をもう一度' });
@@ -30,7 +32,8 @@ export function openExport(app) {
         if (!(await deliver(result.body, result.name))) { failure.textContent = ''; return; }
         localStorage.setItem('zairyaku-last-backup', today());
         close();
-        app.toast(`バックアップを書き出しました（レシート原本${result.count}件を含む${result.missing ? `。この端末にない原本${result.missing}件は含みません` : ''}）。`);
+        if (onDone) onDone(result);
+        else app.toast(`バックアップを書き出しました（レシート原本${result.count}件を含む${result.missing ? `。この端末にない原本${result.missing}件は含みません` : ''}）。`);
       } catch (error) { failure.textContent = error.message; }
     };
     return h('div', {},
@@ -69,11 +72,20 @@ export async function importBackup(app, text) {
   } catch (error) { app.fail(error.message); return false; }
   const incoming = parseLedger(backup.ledgerText);
   const count = (list) => L.live(list).length;
-  const preview = mergeLedgers(app.store.data, incoming);
+  // この端末でリセットして取り除いた記録は、選んだときだけ戻す
+  const guard = await app.store.guard();
+  const filtered = guard ? protect(incoming, app.store.data, guard, { holds: false }) : { incoming, blocked: [] };
+  const preview = mergeLedgers(app.store.data, filtered.incoming);
+  const restored = guard ? mergeLedgers(app.store.data, incoming) : preview;
 
   return new Promise((resolve) => {
     sheet('バックアップを取り込む', (close) => {
       const include = new Set();
+      const restore = h('input', { type: 'checkbox', id: 'restore-removed', onchange: () => {
+        const p = restore.checked ? restored : preview;
+        counts.textContent = `追加${p.counts.added}件・更新${p.counts.updated}件`;
+      } });
+      const counts = h('span', {}, `追加${preview.counts.added}件・更新${preview.counts.updated}件`);
       const finish = async (work, message) => {
         const ok = await app.perform(async () => { await work(); return true; });
         close();
@@ -85,12 +97,14 @@ export async function importBackup(app, text) {
           row('この端末の今の記録', `${count(app.store.data.transactions)}件`)),
         panel('合わせる（おすすめ）',
           note('この端末の記録を消さずに、ファイルの記録を足します。同じ記録は、新しく変更した方を残します（削除も反映します）。', 'message'),
-          row('追加・更新', `追加${preview.counts.added}件・更新${preview.counts.updated}件`),
+          row('追加・更新', counts),
+          filtered.blocked.length ? [note(`この端末のリセットで消した記録が${filtered.blocked.length}件含まれています。そのままでは戻しません。`, 'note warn'),
+            h('label', { className: 'check' }, restore, h('span', {}, '消した記録も戻す'))] : null,
           preview.suspects.length ? [note(`同じ金額・近い日付の記録が、この端末にもあります（${preview.suspects.length}件）。同じ支払いなら追加しないでください。別の支払いなら印を付けます。`, 'note warn'),
             preview.suspects.slice(0, 50).map((s) => h('label', { className: 'check' }, h('input', { type: 'checkbox', 'data-suspect': s.incoming.id, onchange: (e) => (e.target.checked ? include.add(s.incoming.id) : include.delete(s.incoming.id)) }),
-              h('span', {}, `${s.incoming.day}　${yen(s.incoming.amount)}　${s.incoming.storeName ?? ''}　を追加する`))),
+              h('span', {}, `${jpDay(s.incoming.day)}　${yen(s.incoming.amount)}　${s.incoming.storeName ?? ''}　を追加する`))),
             preview.suspects.length > 50 ? note('51件目以降は追加しません。') : null] : null,
-          h('div', { className: 'actions' }, button('合わせる', () => finish(() => app.store.merge(backup.ledgerText, backup.files, { include: [...include] }), 'バックアップを合わせました。'), 'gold', { id: 'merge' }))),
+          h('div', { className: 'actions' }, button('合わせる', () => finish(() => app.store.merge(backup.ledgerText, backup.files, { include: [...include], restoreRemoved: restore.checked }), 'バックアップを合わせました。'), 'gold', { id: 'merge' }))),
         panel('置き換える', note(`今の記録${count(app.store.data.transactions)}件は、ファイルの内容に置き換わります（直前の状態は端末内に残し、設定から戻せます）。${app.syncSend ? '同期している場合は、置き場の新しい内容が優先されます。すべての端末を過去に戻すには「過去の版に戻す」を使ってください。' : ''}`, 'message'),
           h('div', { className: 'actions' }, button('置き換える', () => finish(async () => { await app.store.replaceAll(backup.ledgerText, backup.files); await afterReplace(app); }, 'データを取り込みました。'), 'outline', { id: 'replace' }))),
         h('div', { className: 'actions' }, button('キャンセル', () => { close(); resolve(false); })));
@@ -98,7 +112,7 @@ export async function importBackup(app, text) {
   });
 }
 
-const KEPT = [[/^day-(.+)$/, (m) => `日ごとの控え（${m[1]}の最初の保存の前）`], [/^before-import$/, () => '取り込みの前'], [/^before-sync$/, () => '最後の同期の取り込みの前'],
+const KEPT = [[/^day-(.+)$/, (m) => `日ごとの控え（${jpDay(m[1])}の最初の保存の前）`], [/^before-reset$/, () => '最後のリセットの前（レシート画像は含まない）'], [/^before-import$/, () => '取り込みの前'], [/^before-sync$/, () => '最後の同期の取り込みの前'],
   [/^before-restore$/, () => '過去の内容に戻す前'], [/^before-upgrade-v(\d+)$/, (m) => `データ形式を版${m[1]}から上げる前`]];
 
 /** 端末に残っている控えの一覧。選ぶと、取り込みと同じ画面（合わせる／置き換える）になる。 */

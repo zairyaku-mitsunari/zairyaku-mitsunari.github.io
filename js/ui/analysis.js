@@ -14,7 +14,7 @@ import { stop } from './voice.js';
 import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import { yen, signed } from '../core/money.js';
-import { addDays, addMonths, daysBetween, isDay, today, monthTitle } from '../core/date.js';
+import { addDays, addMonths, daysBetween, isDay, today, monthTitle, jpRange } from '../core/date.js';
 
 export const TABS = [['report', '収支分析'], ['diagnosis', '診断'], ['council', '財務軍議'], ['advice', '見直し'], ['consult', '相談']];
 
@@ -39,7 +39,7 @@ function selectedRange(app) {
     const { start, end } = app.custom;
     if (!isDay(start ?? '') || !isDay(end ?? '') || start > end) return null;
     const length = daysBetween(start, end);
-    return { range: { start, end }, previous: { start: addDays(start, -length - 1), end: addDays(start, -1) }, label: `${start} 〜 ${end}` };
+    return { range: { start, end }, previous: { start: addDays(start, -length - 1), end: addDays(start, -1) }, label: jpRange(start, end) };
   }
   return { range: F.periodRange(app.month, data), previous: F.periodRange(addMonths(app.month, -1), data), label: `${monthTitle(app.month)}度` };
 }
@@ -52,7 +52,7 @@ function changePanel(app) {
   return panel(app.scope === 'business' ? '経費の変化' : '支出の変化',
     row(r.now === r.past ? '前の月度と同じ' : r.now > r.past ? '前の月度より増加' : '前の月度より減少', signed(r.now - r.past), 'large'),
     list.map((x) => row(x.name, `${signed(x.diff)}（${yen(x.past)} → ${yen(x.now)}）`)),
-    note(`${r.current.start}〜${r.current.end} と ${r.previous.start}〜${r.previous.end} を比べています。${r.partial ? '月度の途中のため、同じ日数までの比較です。' : ''}変化の大きい順に${list.length}項目。`));
+    note(`${jpRange(r.current.start, r.current.end)} と ${jpRange(r.previous.start, r.previous.end)} を比べています。${r.partial ? '月度の途中のため、同じ日数までの比較です。' : ''}変化の大きい順に${list.length}項目。`));
 }
 
 function reportView(app) {
@@ -90,10 +90,11 @@ function reportView(app) {
   const cards = L.live(data.cards).map((c) => [c.name, L.cardUsage(data, range, app.scope, c.id)]).filter(([, v]) => v);
   // 前の期間に記録がないときは、差を出さない
   const hasBefore = L.inPeriod(data, previous, app.scope).some((t) => ['income', 'expense', 'refund'].includes(t.kind));
-  const compare = (label, now, old, className) => [row(label, yen(now), className), hasBefore ? h('p', { className: 'diff' }, `前の期間との差 ${signed(now - old)}`) : null];
+  const recorded = new Set(L.inPeriod(data, range, app.scope).map((t) => (t.kind === 'refund' ? 'expense' : t.kind)));
+  const compare = (label, now, old, className, kind) => [row(label, recorded.has(kind) ? yen(now) : '記録なし', className), hasBefore && recorded.has(kind) ? h('p', { className: 'diff' }, `前の期間との差 ${signed(now - old)}`) : null];
   return h('div', { className: 'stack' }, head,
-    panel(netName, compare(inName, sum.income, before.income, 'income'), compare(outName, sum.expense, before.expense, 'expense'), row(netName, yen(sum.net), 'large net'),
-      note(`${range.start} 〜 ${range.end} に記録した実績です。${hasBefore ? `前の期間は ${previous.start} 〜 ${previous.end}。` : '前の期間の記録はありません。'}`)),
+    panel(netName, compare(inName, sum.income, before.income, 'income', 'income'), compare(outName, sum.expense, before.expense, 'expense', 'expense'), row(netName, recorded.has('income') || recorded.has('expense') ? yen(sum.net) : '記録なし', 'large net'),
+      note(`${jpRange(range.start, range.end)}に記録した実績です。${hasBefore ? `前の期間は ${jpRange(previous.start, previous.end)}。` : '前の期間の記録はありません。'}`)),
     app.span === 'month' ? changePanel(app) : null,
     unknownPanel(app, range),
     panel(`項目別の${outName}`, totals.length ? totals.map((x) => {

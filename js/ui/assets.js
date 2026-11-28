@@ -6,12 +6,13 @@ import { entryRow } from './screens.js';
 import { paymentsView } from './payments.js';
 import { calendarView } from './calendar.js';
 import { reconcileSheet, overlapField } from './unknown.js';
+import { help } from './help.js';
 import { offset } from '../core/unknown.js';
 import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import * as S from '../core/schedule.js';
 import { yen, signed } from '../core/money.js';
-import { today, addDays, monthTitle, shortRange, weekdayName } from '../core/date.js';
+import { today, addDays, monthTitle, shortRange, weekdayName, jpDay, jpRange, jpWeek } from '../core/date.js';
 
 const TABS = [['accounts', '口座'], ['cards', 'カード'], ['fixed', '固定費'], ['insurance', '保険'], ['subscription', 'サブスク'], ['loan', '負債'], ['payments', '支払い予定'], ['calendar', 'カレンダー']];
 const dayOptions = [['', '未入力'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), i === 30 ? '月末' : `${i + 1}日`])];
@@ -24,18 +25,21 @@ export function assetsView(app) {
   const now = today();
   const assets = F.totalAssets(data, now);
   const debt = S.liabilities(data);
+  const known = S.debtKnown(data);
   const tab = app.assetTab;
   const body = tab === 'accounts' ? accounts(app, now) : tab === 'cards' ? cards(app, now) : tab === 'payments' ? paymentsView(app) : tab === 'calendar' ? calendarView(app) : recurring(app, tab, now);
   const schedule = tab === 'payments' || tab === 'calendar';
   const notes = [assets.unknown ? `初期残高が未入力の口座${assets.unknown}件は総資産に含みません。` : null,
+    known ? null : '負債は未入力のため、純資産から引いていません。',
     debt.unknownLoans ? `元本残高が未入力の負債${debt.unknownLoans}件は含みません。` : null,
     L.live(data.cards).some((c) => !F.isConfigured(c)) ? '締め日が未設定のカードは未払いに含みません。' : null].filter(Boolean);
   return h('div', { className: 'screen' },
     screenHead(tab),
     schedule ? null : panel(null, row('総資産（今日時点）', assets.amount == null ? '未入力' : yen(assets.amount), 'large income'),
-      row('負債（カード未払い＋ローン残高）', yen(debt.total), 'expense'),
-      row('純資産', assets.amount == null ? '未入力' : yen(assets.amount - debt.total), 'large net'), notes.map((n) => note(n))),
-    h('div', { className: 'tabs' }, TABS.map(([id, text]) => button(text, () => app.go('assets', id), id === tab ? 'gold' : 'outline', { 'aria-pressed': String(id === tab), 'data-tab': id }))),
+      row('負債（カード未払い＋ローン残高）', known ? yen(debt.total) : '未入力', 'expense'),
+      row('純資産', assets.amount == null ? '未入力' : yen(assets.amount - debt.total), 'large net'), notes.map((n) => note(n)), notes.length || assets.amount == null ? help('「未入力」とは？', 'empty') : null),
+    // 使わないと選んだ機能のタブは出さない（開いている間は出す）
+    h('div', { className: 'tabs' }, TABS.filter(([id]) => id === tab || !app.hidden.includes(id)).map(([id, text]) => button(text, () => app.go('assets', id), id === tab ? 'gold' : 'outline', { 'aria-pressed': String(id === tab), 'data-tab': id }))),
     body);
 }
 
@@ -46,12 +50,15 @@ function accounts(app, now) {
   const without = L.live(data.transactions).filter((t) => !t.accountID && !t.cardID).length;
   return h('div', { className: 'stack' },
     h('div', { className: 'actions start' }, button('口座を追加', () => accountEditor(app), 'gold'), button('振替・チャージ', () => transferEditor(app))),
+    h('p', { className: 'note' }, '振替・チャージ：自分の口座の間でお金を移す記録です（支出にしません）。初期残高：使い始めに1回入れます。残高を合わせる：日々の確認で、実際との差を「不明金」にします。 ', help('ことばの説明', 'opening')),
     without ? note(`支払い方法・入金先が未入力の記録が${without}件あります。残高には反映されません。`, 'note warn') : null,
     h('div', { className: 'cards' }, L.live(data.accounts).sort((a, b) => Number(a.isArchived) - Number(b.isArchived) || a.sortOrder - b.sortOrder).map((a) => {
       const value = F.balance(data, a, now);
       return h('section', { className: 'panel' }, title(a.name, a.isArchived ? h('small', {}, '非表示') : null, editButton(`口座${a.name}を編集`, () => accountEditor(app, a))),
-        row(S.ACCOUNT_TYPES[a.type] ?? 'その他', value == null ? '残高は未入力' : yen(value), 'large'), a.openingDay ? note(`基準日 ${a.openingDay} から計算`) : null,
-        a.isArchived ? null : h('div', { className: 'actions start' }, button('残高を合わせる', () => reconcileSheet(app, a), 'outline small', { 'aria-label': `${a.name}の残高を合わせる`, 'data-reconcile': a.id })));
+        row(S.ACCOUNT_TYPES[a.type] ?? 'その他', value == null ? '残高は未入力' : yen(value), 'large'), a.openingDay ? note(`開始日 ${jpDay(a.openingDay)}から計算`) : null,
+        a.isArchived ? null : value == null && a.openingBalance == null
+          ? h('div', { className: 'actions start' }, button('初期残高を入力（はじめに1回）', () => accountEditor(app, a), 'gold small', { 'aria-label': `${a.name}の初期残高を入力`, 'data-opening': a.id }))
+          : h('div', { className: 'actions start' }, button('残高を合わせる（日々の確認）', () => reconcileSheet(app, a), 'outline small', { 'aria-label': `${a.name}の残高を合わせる`, 'data-reconcile': a.id })));
     })));
 }
 
@@ -60,11 +67,12 @@ function accountEditor(app, account = null) {
     const name = textField('口座の名前', account?.name, { placeholder: '例：〇〇銀行 普通' });
     const type = selectField('種類', Object.entries(S.ACCOUNT_TYPES), account?.type ?? 'bank');
     const balance = moneyField('初期残高（円）', account?.openingBalance, { negative: true });
-    const day = dateField('基準日（任意）', account?.openingDay);
+    const day = dateField('開始日（任意）', account?.openingDay);
     const hidden = checkField('非表示にする（入力の候補から外す。残高は総資産に残る）', account?.isArchived);
     return {
       content: [name.element, type.element, balance.element, day.element,
-        note('基準日の朝の残高を入力します。基準日以降の記録を足し引きして現在の残高を計算します。空欄なら、すべての記録を反映します。'), account ? hidden.element : null],
+        note('初期残高は、使い始める日（開始日）の朝の残高です。開始日以降の記録を足し引きして今の残高を計算します。開始日が空欄なら、すべての記録を反映します。金額の空欄は「未入力」、残高がない場合は 0 と入れます。'),
+        account?.openingBalance != null ? note('毎日のずれは、ここを直さずに口座の「残高を合わせる」を使ってください。', 'note warn') : null, account ? hidden.element : null],
       save: async () => {
         requireValid(balance);
         await app.store.saveAccount({ name: name.value(), type: type.value(), openingBalance: balance.value(), openingDay: day.value(), isArchived: account ? hidden.value() : false }, account?.id);
@@ -93,7 +101,7 @@ export function transferEditor(app, entry = null) {
 }
 
 const deletion = (app, entry) => ({
-  title: 'この記録を削除しますか？', message: `${entry.day}　${L.kindTitle[entry.kind]}　${yen(entry.amount)}`,
+  title: 'この記録を削除しますか？', message: `${jpDay(entry.day)}　${L.kindTitle[entry.kind]}　${yen(entry.amount)}`,
   run: async () => { await app.store.deleteTransaction(entry.id); app.deleted = entry.id; },
 });
 
@@ -128,7 +136,7 @@ function cards(app, now) {
       return h('section', { className: 'panel' }, title(card.name, card.isArchived ? h('small', {}, '非表示') : null, editButton(`${card.name}の設定`, () => cardEditor(app, card), '設定')),
         row(`利用額（${shortRange(range)}）`, yen(L.cardUsage(data, range, 'all', card.id)), 'large'),
         F.isConfigured(card) ? [row('未確定の請求', yen(sum(open.filter((b) => b.confirmed == null)))), row('確定した請求（未払い）', yen(sum(open.filter((b) => b.confirmed != null)))),
-          row('次回の引き落とし', next ? `${next.paymentDay}　${yen(next.remaining)}` : '予定なし'),
+          row('次回の引き落とし', next ? `${jpDay(next.paymentDay)}　${yen(next.remaining)}` : '予定なし'),
           card.creditLimit != null ? row('利用可能額（限度額−未払い）', yen(card.creditLimit - sum(open))) : null,
           overdue ? note(`引き落とし日を過ぎて記録がない請求が${overdue}件`, 'note warn') : null]
           : note('締め日・引き落とし日を設定すると、請求額と引き落とし予定を計算します。'),
@@ -184,7 +192,7 @@ function billPanel(app, card, bill, open, draw) {
   const status = bill.settled ? '支払い済み' : now > end ? '締め済み・未払い' : '利用中（未締め）';
   const form = open?.month === bill.month ? billForm(app, card, bill, open.kind, draw) : null;
   return h('section', { className: 'panel' }, title(`${monthTitle(bill.month)}締め分`, h('small', { className: bill.settled ? 'done' : 'warn-text' }, status)),
-    row('利用期間', `${start} 〜 ${end}`), row('引き落とし日', bill.paymentDay), row('記録した利用の合計', yen(bill.usage)),
+    row('利用期間', jpRange(start, end)), row('引き落とし日', jpDay(bill.paymentDay)), row('記録した利用の合計', yen(bill.usage)),
     row('確定請求額', bill.confirmed == null ? '未確定' : yen(bill.confirmed)),
     bill.confirmed != null && bill.confirmed !== bill.usage ? note(`記録との差 ${signed(bill.confirmed - bill.usage)}。利用の記録もれや手数料がないか確認してください（自動では支出に足しません）。`, 'note warn') : null,
     row('支払い済み', yen(bill.paid)), row('残り', yen(bill.remaining), 'large'),
@@ -230,12 +238,12 @@ function recurring(app, kind, now) {
   presets?.input.addEventListener('change', () => { if (presets.input.value) recurringEditor(app, kind, null, presets.input.value); presets.input.value = ''; });
   return h('div', { className: 'stack' },
     h('div', { className: 'actions start' }, button(`${S.KINDS[kind]}を追加`, () => recurringEditor(app, kind), 'gold', { id: 'add-recurring' }), presets?.element),
-    panel(null, row('月あたり（予定額を換算）', yen(total.monthly), 'large'), row('1年あたり（予定額）', yen(total.yearly)),
+    panel(null, row('月あたり（予定額を換算）', planned(total, total.monthly), 'large'), row('1年あたり（予定額）', planned(total, total.yearly)),
       note(`予定の金額から計算した目安です。実際の支払いは取引履歴で確認してください。${total.unknown ? `金額が未入力の${total.unknown}件は含みません。` : ''}`)),
     due.length ? panel('支払い予定（45日以内と記録のない過去分）', due.slice(0, 24).map((o) => {
       const cost = data.recurringCosts.find((c) => c.id === o.recurringID);
-      return h('div', { className: 'due' }, h('span', {}, h('b', {}, cost.name), h('small', { className: o.dueDay < now ? 'warn-text' : '' }, `${o.dueDay}（${weekdayName(o.dueDay)}）${o.dueDay < now ? '・期限を過ぎています' : ''}`)),
-        h('span', {}, cost.plannedAmount == null ? '金額未定' : yen(cost.plannedAmount)), button('支払い', () => paymentSheet(app, o), 'outline small', { 'aria-label': `${cost.name} ${o.dueDay}の支払いを記録` }));
+      return h('div', { className: 'due' }, h('span', {}, h('b', {}, cost.name), h('small', { className: o.dueDay < now ? 'warn-text' : '' }, `${jpWeek(o.dueDay)}${o.dueDay < now ? '・期限を過ぎています' : ''}`)),
+        h('span', {}, cost.plannedAmount == null ? '金額未定' : yen(cost.plannedAmount)), button('支払い', () => paymentSheet(app, o), 'outline small', { 'aria-label': `${cost.name} ${jpDay(o.dueDay)}の支払いを記録` }));
     })) : null,
     list.length ? h('div', { className: 'cards' }, list.map((c) => recurringPanel(app, c, now))) : panel(null, note('まだ登録がありません。', 'message')));
 }
@@ -248,13 +256,13 @@ function recurringPanel(app, cost, now) {
     const d = cost.insurance;
     extra.push(row(d.type === 'other' && d.customType ? d.customType : S.INSURANCE[d.type], d.company || '保険会社は未入力'));
     if (d.insured) extra.push(row('被保険者', d.insured));
-    if (d.renewalDay) extra.push(row('更新日', d.renewalDay));
-    if (cost.endDay) extra.push(row('満了日', cost.endDay));
+    if (d.renewalDay) extra.push(row('更新日', jpDay(d.renewalDay)));
+    if (cost.endDay) extra.push(row('満了日', jpDay(cost.endDay)));
   }
   if (cost.subscription) {
     const d = cost.subscription;
     if (d.plan) extra.push(row('プラン', d.plan));
-    if (d.trialEndDay) extra.push(row('無料期間の終了', d.trialEndDay));
+    if (d.trialEndDay) extra.push(row('無料期間の終了', jpDay(d.trialEndDay)));
     extra.push(row('利用頻度', S.USAGE[d.usage] ?? '未入力'));
   }
   if (cost.loan) {
@@ -265,9 +273,11 @@ function recurringPanel(app, cost, now) {
   }
   return h('section', { className: 'panel' }, title(cost.name, cost.isActive ? null : h('small', {}, '解約・停止'), editButton(`${cost.name}を編集`, () => recurringEditor(app, cost.kind, cost))),
     row(`予定額（${S.CYCLES[cost.cycle]}）`, cost.plannedAmount == null ? '未入力' : yen(cost.plannedAmount), 'large'),
-    row('次の支払い予定', next?.dueDay ?? 'なし'), row('支払い方法', S.paymentMethod(data, cost)), extra);
+    row('次の支払い予定', next ? jpDay(next.dueDay) : 'なし'), row('支払い方法', S.paymentMethod(data, cost)), extra);
 }
 
+/** 契約中の予定がない、または金額がすべて未入力のときは、0円と書かない */
+const planned = (total, value) => (!total.count ? '登録なし' : total.unknown === total.count ? '未入力' : yen(value));
 const rateText = (milli) => `${Math.floor(milli / 1000)}.${String(milli % 1000).padStart(3, '0')}`;
 function parseRate(text) {
   const m = text.match(/^(\d{1,3})(?:\.(\d{1,3}))?$/);
@@ -359,7 +369,7 @@ export function paymentSheet(app, occurrence) {
     const from = addDays(occurrence.dueDay, -45), to = addDays(occurrence.dueDay, 45);
     const candidates = L.live(data.transactions).filter((t) => t.kind === 'expense' && t.day >= from && t.day <= to && !S.isLinked(data, t.id))
       .sort((a, b) => Number(a.categoryID !== cost.categoryID) - Number(b.categoryID !== cost.categoryID) || L.newestFirst(a, b));
-    const linked = selectField('支出', [['', '選んでください'], ...candidates.map((t) => [t.id, `${t.day}　${L.categoryName(data, t.categoryID)}　${yen(t.amount)}`])]);
+    const linked = selectField('支出', [['', '選んでください'], ...candidates.map((t) => [t.id, `${jpDay(t.day)}　${L.categoryName(data, t.categoryID)}　${yen(t.amount)}`])]);
     const principal = moneyField('うち元本（分からなければ空欄）', null);
     const parts = {
       new: h('div', {}, amount.element, day.element, source.element, h('div', { className: 'field' }, h('span', {}, '支出項目'), categoryButton),
@@ -372,7 +382,7 @@ export function paymentSheet(app, occurrence) {
     method.input.addEventListener('change', () => { area.replaceChildren(parts[method.input.value]); if (loan) loan.hidden = method.input.value === 'skip'; });
     return {
       saveText: '記録する',
-      content: [note(`${cost.name}　予定日 ${occurrence.dueDay}`, 'message'), row('予定額', cost.plannedAmount == null ? '未定' : yen(cost.plannedAmount)), method.element, area, loan],
+      content: [note(`${cost.name}　予定日 ${jpDay(occurrence.dueDay)}`, 'message'), row('予定額', cost.plannedAmount == null ? '未定' : yen(cost.plannedAmount)), method.element, area, loan],
       save: async () => {
         const kind = method.value();
         const part = cost.kind === 'loan' && kind !== 'skip' ? principal.value() : null;

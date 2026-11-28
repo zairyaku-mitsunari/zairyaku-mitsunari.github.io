@@ -5,7 +5,7 @@ import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import { SHIFTS, BASES, status, pending, isReceiptLinked } from '../core/payroll.js';
 import { yen } from '../core/money.js';
-import { today, addDays, monthTitle, weekdayName } from '../core/date.js';
+import { today, addDays, monthTitle, weekdayName, jpDay, jpRange, jpWeek } from '../core/date.js';
 
 const days = Array.from({ length: 31 }, (_, i) => [String(i + 1), `${i + 1}日`]).concat([['32', '月末']]);
 const dayText = (d) => (d === 32 ? '月末' : `${d}日`);
@@ -39,7 +39,7 @@ export function paydaySheet(app) {
           needsSource && usable.length > 1 ? setting(selectField('基準にする勤務先', usable.map((x) => [x.id, x.name]), F.basisSource(data)?.id), 'basisSourceID') : null,
           ['custom', 'payday'].includes(s.periodBasis) ? setting(selectField('月度の呼び方', [['start', '始まる月で呼ぶ'], ['end', '終わる月で呼ぶ']], s.paydayLabel), 'paydayLabel') : null,
           s.periodBasis === 'payday' ? setting(checkField('休日で給料日がずれたら、集計期間もずらす', s.periodFollowsShift), 'periodFollowsShift') : null,
-          note(`今の期間（${monthTitle(current)}度）`), h('p', { className: 'range' }, `${range.start} 〜 ${range.end}`),
+          note(`今の期間（${monthTitle(current)}度）`), h('p', { className: 'range' }, jpRange(range.start, range.end)),
           note('ホーム・分析・取引履歴・予算の期間に反映します。記録そのものは変わりません。')),
         panel('勤務先・収入源', h('div', { className: 'actions start' }, button('勤務先を追加', () => sourceEditor(app, null, draw), 'gold', { id: 'add-source' })),
           sources.length ? sources.map((x) => h('div', { className: 'due' }, h('span', {}, h('b', {}, x.name, x.isActive ? '' : '（停止中）'),
@@ -61,9 +61,9 @@ export function incomePanel(app, done) {
   return panel('入金の予定（実績ではありません）', list.slice(0, 12).map((o) => {
     const source = L.find(data.incomeSources, o.sourceID);
     return h('div', { className: 'due' }, h('span', {}, h('b', {}, source.name, o.bonusID ? '（賞与）' : ''),
-      h('small', { className: o.day < now ? 'warn-text' : '' }, `${o.day}（${weekdayName(o.day)}）${o.day < now ? '・記録がありません' : ''}`)),
+      h('small', { className: o.day < now ? 'warn-text' : '' }, `${jpWeek(o.day)}${o.day < now ? '・記録がありません' : ''}`)),
     h('span', {}, o.expectedAmount == null ? '金額未定' : yen(o.expectedAmount)),
-    button('入金', () => incomeSheet(app, o, done), 'outline small', { 'aria-label': `${source.name} ${o.day}の入金を記録` }));
+    button('入金', () => incomeSheet(app, o, done), 'outline small', { 'aria-label': `${source.name} ${jpDay(o.day)}の入金を記録` }));
   }));
 }
 
@@ -125,7 +125,7 @@ function incomeSheet(app, occurrence, done) {
     if (occurrence.bonusID) category.input.value = incomes.find((c) => c.name === '賞与')?.id ?? category.input.value;
     const from = addDays(occurrence.day, -20), to = addDays(occurrence.day, 20);
     const candidates = L.live(data.transactions).filter((t) => t.kind === 'income' && t.day >= from && t.day <= to && !isReceiptLinked(data, t.id)).sort(L.newestFirst);
-    const linked = selectField('収入の記録', [['', '選んでください'], ...candidates.map((t) => [t.id, `${t.day}　${L.categoryName(data, t.categoryID)}　${yen(t.amount)}`])]);
+    const linked = selectField('収入の記録', [['', '選んでください'], ...candidates.map((t) => [t.id, `${jpDay(t.day)}　${L.categoryName(data, t.categoryID)}　${yen(t.amount)}`])]);
     const parts = {
       new: h('div', {}, amount.element, day.element, account.element, category.element, note('すでに収入を登録している場合は「登録済みの収入を使う」を選んでください。')),
       link: h('div', {}, linked.element, candidates.length ? null : note('予定日の前後20日に、使える収入の記録がありません。')),
@@ -135,7 +135,7 @@ function incomeSheet(app, occurrence, done) {
     method.input.addEventListener('change', () => area.replaceChildren(parts[method.input.value]));
     return {
       saveText: '記録する',
-      content: [note(`${source.name}　予定日 ${occurrence.day}`, 'message'), method.element, area],
+      content: [note(`${source.name}　予定日 ${jpDay(occurrence.day)}`, 'message'), method.element, area],
       save: async () => {
         if (status(app.store.data, occurrence).type !== 'pending') throw new Error('この回は、すでに記録されています。');
         if (method.value() === 'new') {

@@ -1,9 +1,9 @@
 // 三成への相談。質問の言葉から内容を判断し、記録を計算して答える（規則による回答。AIではない）。
 // 答えられない質問は、そのことを伝える。回答には対象期間と根拠を添える。
-import { addDays, addMonths, monthTitle } from './date.js';
+import { addDays, addMonths, monthTitle, jpDay, jpRange } from './date.js';
 import { live, find, summary, categoryName, sourceName } from './ledger.js';
 import { periodRange, monthContaining, balance, totalAssets, bills, isConfigured } from './finance.js';
-import { unpaid, liabilities, loanBalance, plannedTotal, nextUnpaid, INSURANCE } from './schedule.js';
+import { unpaid, liabilities, debtKnown, loanBalance, plannedTotal, nextUnpaid, INSURANCE } from './schedule.js';
 import { outlook, nextPayday, occurrences } from './payroll.js';
 import { spent, forecast, budgetStatuses, goalStatus, activeGoals, baseline, SCOPES } from './planning.js';
 import { compare, topEntries, ranking, storeNames, storeTotal, pace } from './trends.js';
@@ -22,7 +22,7 @@ const normalize = (q) => String(q).normalize('NFKC').replace(/^\s*(三成|みつ
 export function periodOf(data, question, today) {
   const month = monthContaining(today, data);
   const year = Number(today.slice(0, 4));
-  const named = (label, range) => ({ label: `${label}（${range.start}〜${range.end}）`, name: label, range });
+  const named = (label, range) => ({ label: `${label}（${jpRange(range.start, range.end)}）`, name: label, range });
   const m = question.match(/(1[0-2]|[1-9])月(?!間)/);
   if (/昨日|きのう/.test(question)) return named('昨日', { start: addDays(today, -1), end: addDays(today, -1) });
   if (/今日|きょう|本日/.test(question)) return named('今日', { start: today, end: today });
@@ -123,7 +123,7 @@ export function answer(data, input, today, defaultScope = 'all') {
   if (/比べ|比較|増えた|減った|との違い|使い(すぎ|過ぎ)|前の月|先月より|前より|変わった|変化/.test(q)) {
     const month = monthContaining(/(先月|前月)(は|の支出は)/.test(q) ? period.range.start : today, data);
     const r = compare(data, month, scope, today);
-    const span = (x) => `${x.start}〜${x.end}`;
+    const span = (x) => jpRange(x.start, x.end);
     if (!r.comparable) return reply('前の期間との比較', ['前の期間の支出の記録がないため、比べられません。', `今の期間の支出は ${yen(r.now)}（${span(r.current)}）`], '記録した支出');
     const up = r.rows.filter((x) => x.diff > 0).slice(0, 5);
     const down = r.rows.filter((x) => x.diff < 0).slice(0, 3);
@@ -132,7 +132,7 @@ export function answer(data, input, today, defaultScope = 'all') {
       r.now === r.past ? `支出は同じ ${yen(r.now)} です。` : `支出は ${yen(Math.abs(r.now - r.past))} ${r.now > r.past ? '増えています' : '減っています'}（${yen(r.past)} → ${yen(r.now)}）。`,
       ...(up.length ? ['【増えた項目】', ...up.map((x) => `${x.name} +${yen(x.diff)}（${yen(x.past)} → ${yen(x.now)}）`)] : []),
       ...(down.length ? ['【減った項目】', ...down.map((x) => `${x.name} -${yen(-x.diff)}（${yen(x.past)} → ${yen(x.now)}）`)] : []),
-      ...(big.length ? [`${up[0].name}で大きい記録：${big.map((t) => `${t.day} ${t.storeName || '店名なし'} ${yen(t.amount)}`).join('、')}`] : []),
+      ...(big.length ? [`${up[0].name}で大きい記録：${big.map((t) => `${jpDay(t.day)} ${t.storeName || '店名なし'} ${yen(t.amount)}`).join('、')}`] : []),
       `比べた期間：${span(r.current)} と ${span(r.previous)}（${SCOPES[scope]}）`,
       ...(r.partial ? ['月の途中のため、前の期間も同じ日数までで比べています。'] : []),
     ], '記録した支出（返金を引いた額）。記録していない支払いは含みません。');
@@ -140,7 +140,7 @@ export function answer(data, input, today, defaultScope = 'all') {
 
   if (/(一番|いちばん|最も)(大き|高)|(最大|一番|いちばん)の(出費|支出|支払)|高い(買い物|支払|出費)|大きな?(支払|出費|買い物)/.test(q)) {
     const found = topEntries(data, period.range, scope);
-    return reply(`${period.name}の大きな支払い`, found.length ? [...found.map((t) => `${t.day} ${categoryName(data, t.categoryID)} ${yen(t.amount)}${t.storeName ? `（${t.storeName}）` : ''}`), `対象：${period.label}（${SCOPES[scope]}）`]
+    return reply(`${period.name}の大きな支払い`, found.length ? [...found.map((t) => `${jpDay(t.day)} ${categoryName(data, t.categoryID)} ${yen(t.amount)}${t.storeName ? `（${t.storeName}）` : ''}`), `対象：${period.label}（${SCOPES[scope]}）`]
       : ['この期間の支出の記録はありません。'], found.length ? '記録した支出を金額の大きい順に表示' : null);
   }
 
@@ -157,7 +157,7 @@ export function answer(data, input, today, defaultScope = 'all') {
     return reply('支出のペース', [`今の月度は${p.elapsed}日目で、支出は ${yen(p.amount)}、1日あたり ${yen(p.perDay)} です。`,
       ...(f ? [`月度末の支出の見込みは ${yen(f.amount)}（推定。残りの固定費の予定 ${yen(f.planned)} と、固定費以外の日割り ${yen(f.variableRest)} を含む）。`,
         ...(f.unknown ? [`金額が未入力の予定${f.unknown}件は含みません。`] : [])] : ['月度が始まって7日たつまでは、月末の見込みは出しません（ぶれが大きいため）。']),
-      `対象：${p.range.start}〜${p.range.end}（${SCOPES[scope]}）`], '今の月度の記録と、登録した支払い予定');
+      `対象：${jpRange(p.range.start, p.range.end)}（${SCOPES[scope]}）`], '今の月度の記録と、登録した支払い予定');
   }
 
   if (/診断|分析して|健康(?!診断|・)|状態はどう|健全/.test(q)) {
@@ -172,7 +172,7 @@ export function answer(data, input, today, defaultScope = 'all') {
   if (/予定|カレンダー|支払日|支払い日|スケジュール|払う(もの|分|予定|お金)|近いうち/.test(q) && !/引き?落と?し|保険の見直し/.test(q)) {
     const days = /今日/.test(q) ? 0 : /来月|今月|1か月|一か月/.test(q) ? 31 : 7;
     const found = events(data, { start: today, end: addDays(today, days) }, today, scope).filter((e) => e.state === 'planned' || e.state === 'info');
-    return reply(`${days === 0 ? '今日' : `今後${days}日`}の予定`, found.length ? list(found, (e) => `${e.day} ${e.title}（${TYPES[e.type]}）${e.amount == null ? '' : ` ${yen(e.amount)}`}`) : ['この期間の予定はありません。'], '登録した予定（実績ではありません）');
+    return reply(`${days === 0 ? '今日' : `今後${days}日`}の予定`, found.length ? list(found, (e) => `${jpDay(e.day)} ${e.title}（${TYPES[e.type]}）${e.amount == null ? '' : ` ${yen(e.amount)}`}`) : ['この期間の予定はありません。'], '登録した予定（実績ではありません）');
   }
 
   if (/引き?落と?し|引落|請求|カード.*(支払|代金|落ち|引かれ)/.test(q)) {
@@ -184,7 +184,7 @@ export function answer(data, input, today, defaultScope = 'all') {
     const chosen = month ? found : found.filter((x) => x.b.paymentDay === found[0]?.b.paymentDay);
     const unset = cards.filter((c) => !isConfigured(c)).map((c) => c.name);
     return reply(`${month ? `${monthTitle(month)}の` : '次の'}引き落とし${card ? `（${card.name}）` : ''}`, [
-      ...(chosen.length ? [...list(chosen, ({ c, b }) => `${b.paymentDay} ${c.name} ${yen(b.remaining)}${b.confirmed == null ? '（利用の記録からの計算。未確定）' : '（確定額）'}`),
+      ...(chosen.length ? [...list(chosen, ({ c, b }) => `${jpDay(b.paymentDay)} ${c.name} ${yen(b.remaining)}${b.confirmed == null ? '（利用の記録からの計算。未確定）' : '（確定額）'}`),
         `合計 ${yen(chosen.reduce((s, x) => s + x.b.remaining, 0))}`] : ['該当する未払いの請求はありません。']),
       ...(unset.length ? [`締め日が未設定で計算できないカード：${unset.join('、')}`] : []),
     ], 'カードの締め日・引き落とし日と、利用・支払いの記録');
@@ -223,7 +223,7 @@ export function answer(data, input, today, defaultScope = 'all') {
     const totals = budgetStatuses(data, month, scope, today).filter((s) => !s.budget.categoryID);
     const view = outlook(data, today);
     const lines = totals.map((s) => `${s.budget.period === 'yearly' ? '年間' : '月間'}予算（${SCOPES[s.budget.scope]}）：残り ${yen(s.remaining)}（使用 ${yen(s.used)} ／ ${yen(s.budget.amount)}）`);
-    if (view?.available != null) lines.push(`給料日（${view.payday.day}）まで${view.daysLeft}日。現金・口座から予定の支払いを引くと ${yen(view.available)}、1日あたり ${yen(view.perDay)} が目安です。`);
+    if (view?.available != null) lines.push(`給料日（${jpDay(view.payday.day)}）まで${view.daysLeft}日。現金・口座から予定の支払いを引くと ${yen(view.available)}、1日あたり ${yen(view.perDay)} が目安です。`);
     if (!lines.length) lines.push('全体の予算か、給料日と口座の残高を設定すると計算できます。');
     return reply('あと使える金額', lines, '予算の設定、記録した支出、口座の残高、登録した支払い予定', totals.length > 0 || view?.available != null);
   }
@@ -247,14 +247,14 @@ export function answer(data, input, today, defaultScope = 'all') {
     const found = costs(kind);
     const total = plannedTotal(found, today);
     return reply(`${title}の予定額`, found.length ? [`月あたり ${yen(total.monthly)}、年間 ${yen(total.yearly)}（${found.length}件）`,
-      ...list(found, (c) => `${c.name}${c.insurance ? `（${INSURANCE[c.insurance.type]}）` : ''}：${c.plannedAmount == null ? '金額未入力' : `月あたり ${monthlyAmount(c) == null ? yen(c.plannedAmount) + '（一括）' : yen(monthlyAmount(c))}`}、次の予定 ${nextUnpaid(data, c, today)?.dueDay ?? 'なし'}`),
+      ...list(found, (c) => `${c.name}${c.insurance ? `（${INSURANCE[c.insurance.type]}）` : ''}：${c.plannedAmount == null ? '金額未入力' : `月あたり ${monthlyAmount(c) == null ? yen(c.plannedAmount) + '（一括）' : yen(monthlyAmount(c))}`}、次の予定 ${jpDay(nextUnpaid(data, c, today)?.dueDay) || 'なし'}`),
       ...(total.unknown ? [`金額が未入力の${total.unknown}件は合計に含みません。`] : [])] : [`${title}はまだ登録されていません。`], '登録した予定額（支払いの実績ではありません）');
   }
 
   if (/ローン|負債|借金|返済|残債/.test(q)) {
     const debt = liabilities(data);
     return reply('負債の状況', [`合計 ${yen(debt.total)}（カード未払い ${yen(debt.cards)}、ローン残高 ${yen(debt.loans)}）`,
-      ...list(costs('loan'), (c) => { const b = loanBalance(data, c); return `${c.name}：残高 ${b ? yen(b.amount) : '未入力'}、次の返済 ${nextUnpaid(data, c, today)?.dueDay ?? 'なし'}`; }),
+      ...list(costs('loan'), (c) => { const b = loanBalance(data, c); return `${c.name}：残高 ${b ? yen(b.amount) : '未入力'}、次の返済 ${jpDay(nextUnpaid(data, c, today)?.dueDay) || 'なし'}`; }),
       ...(debt.unknownLoans ? [`元本残高が未入力のローン${debt.unknownLoans}件は含みません。`] : [])], 'カードの請求と、ローンの登録内容・返済の記録');
   }
 
@@ -262,14 +262,14 @@ export function answer(data, input, today, defaultScope = 'all') {
     const range = { start: today, end: addDays(today, 400) };
     const next = live(data.incomeSources).flatMap((s) => occurrences(s, range)).filter((o) => o.bonusID).sort((a, b) => (a.day < b.day ? -1 : 1))[0];
     if (!next) return reply('次の給料日（賞与）', ['賞与の予定は登録されていません。', '設定の「給料日・締め日と集計期間」で、勤務先の賞与を登録してください。'], null);
-    return reply('次の給料日（賞与）', [`${next.day} ${find(data.incomeSources, next.sourceID).name} ${next.expectedAmount == null ? '予定額は未入力' : `予定額 ${yen(next.expectedAmount)}`}`], '登録した賞与の予定（実績ではありません）');
+    return reply('次の給料日（賞与）', [`${jpDay(next.day)} ${find(data.incomeSources, next.sourceID).name} ${next.expectedAmount == null ? '予定額は未入力' : `予定額 ${yen(next.expectedAmount)}`}`], '登録した賞与の予定（実績ではありません）');
   }
 
   if (/給料|給与|入金日/.test(q) && !/いくら.*入|収入/.test(q)) {
     const next = nextPayday(data, today);
     if (!next) return reply('給料日が分かりません', ['設定の「給料日・集計期間」で勤務先を登録してください。'], null);
     const source = find(data.incomeSources, next.sourceID);
-    return reply('次の給料日', [`${next.day} ${source.name} ${next.expectedAmount == null ? '予定額は未入力' : `予定額 ${yen(next.expectedAmount)}`}`], '勤務先の給料日と休日の扱い（予定であり、入金の実績ではありません）');
+    return reply('次の給料日', [`${jpDay(next.day)} ${source.name} ${next.expectedAmount == null ? '予定額は未入力' : `予定額 ${yen(next.expectedAmount)}`}`], '勤務先の給料日と休日の扱い（予定であり、入金の実績ではありません）');
   }
 
   const account = named(live(data.accounts), q);
@@ -280,7 +280,7 @@ export function answer(data, input, today, defaultScope = 'all') {
     }
     const assets = totalAssets(data, today);
     const debt = liabilities(data);
-    return reply('資産の状況', [`総資産 ${assets.amount == null ? '未入力' : yen(assets.amount)}`, `負債 ${yen(debt.total)}`,
+    return reply('資産の状況', [`総資産 ${assets.amount == null ? '未入力' : yen(assets.amount)}`, `負債 ${debtKnown(data) ? yen(debt.total) : '未入力'}`,
       ...(assets.amount == null ? [] : [`純資産 ${yen(assets.amount - debt.total)}`]),
       ...list(live(data.accounts).filter((a) => balance(data, a, today) != null), (a) => `${a.name} ${yen(balance(data, a, today))}`),
       ...(assets.unknown ? [`初期残高が未入力の口座${assets.unknown}件は含みません。`] : [])], '初期残高と記録した入出金、カードの請求、ローンの登録');
@@ -308,7 +308,7 @@ export function answer(data, input, today, defaultScope = 'all') {
   const store = category ? null : storeNames(data).find((n) => q.includes(n));
   if (store) {
     const r = storeTotal(data, period.range, scope, store);
-    return reply(`${period.name}の${store}での支払い`, [`${yen(r.amount)}（${r.count}件、${SCOPES[scope]}）`, ...list(r.entries.slice(0, 5), (t) => `${t.day} ${categoryName(data, t.categoryID)} ${yen(t.amount)}`), `対象：${period.label}`], '店名が同じ記録の支出（返金を引いた額）');
+    return reply(`${period.name}の${store}での支払い`, [`${yen(r.amount)}（${r.count}件、${SCOPES[scope]}）`, ...list(r.entries.slice(0, 5), (t) => `${jpDay(t.day)} ${categoryName(data, t.categoryID)} ${yen(t.amount)}`), `対象：${period.label}`], '店名が同じ記録の支出（返金を引いた額）');
   }
   if (category && category.kind === 'expense') {
     const amount = spent(data, period.range, scope, category.id);

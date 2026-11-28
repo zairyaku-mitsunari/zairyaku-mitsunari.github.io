@@ -33,4 +33,12 @@ export function monthDay(month, day) {
 export const monthRange = (month) => ({ start: monthDay(month, 1), end: monthDay(month, 31) });
 export const inRange = (day, range) => day >= range.start && day <= range.end;
 export const monthTitle = (month) => { const [y, m] = parts(month); return `${y}年${m}月`; };
-export const shortRange = (r) => `${parts(r.start)[1]}/${parts(r.start)[2]}〜${parts(r.end)[1]}/${parts(r.end)[2]}`;
+// 画面に出す日付は日本語で書く（保存の形式とファイル名・CSVは変えない）。日付でない値はそのまま返す。
+export const jpDay = (day) => (isDay(day ?? '') ? `${parts(day)[0]}年${parts(day)[1]}月${parts(day)[2]}日` : (day ?? ''));
+export const jpShort = (day) => (isDay(day ?? '') ? `${parts(day)[1]}月${parts(day)[2]}日` : (day ?? ''));
+export const jpWeek = (day) => `${jpDay(day)}（${weekdayName(day)}）`;
+/** 期間。同じ年なら、終わりの年は省く。 */
+export const jpRange = (start, end) => (start === end ? jpDay(start) : `${jpDay(start)}〜${start.slice(0, 4) === end.slice(0, 4) ? jpShort(end) : jpDay(end)}`);
+/** 以前に保存した文章（軍議・相談）の中の日付を、表示するときだけ直す */
+export const jpText = (text) => String(text ?? '').replace(/\d{4}-\d{2}-\d{2}/g, (day) => jpDay(day));
+export const shortRange = (r) => `${jpShort(r.start)}〜${jpShort(r.end)}`;

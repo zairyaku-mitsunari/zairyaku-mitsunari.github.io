@@ -2,6 +2,7 @@
 import { parseLedger } from '../store.js';
 import { seal, open, context, deriveKeys } from './crypto.js';
 import { mergeSync, indexOf, sameData, reviewItems, revertTo, shrink, liveCounts } from './merge3.js';
+import { protect } from '../guard.js';
 
 export const MESSAGES = {
   network: '置き場に接続できません。端末の記録はそのままです。後でもう一度試します。',
@@ -33,6 +34,7 @@ const CLOCK_LIMIT = 10 * 60 * 1000;
 export class SyncEngine {
   constructor({ store, send, session, saveSession, now = () => Date.now() }) {
     Object.assign(this, { store, send, session, saveSession, now });
+    this.guard = () => store.guard(); // この端末でリセットした分は取り込まず、置き場の内容も変えない
     this.running = null;
   }
 
@@ -96,16 +98,20 @@ export class SyncEngine {
           }
         }
         let merged = null;
+        let guarded = null;
+        const guard = await this.guard();
         const applied = await this.store.applySync((local) => {
-          merged = remote ? mergeSync(local, remote, session.base) : { data: local, conflicts: [], suspects: [], added: 0, updated: 0 };
+          guarded = remote ? protect(remote, local, guard) : null;
+          merged = remote ? mergeSync(local, guarded.incoming, session.base) : { data: local, conflicts: [], suspects: [], added: 0, updated: 0 };
           return merged.data;
         });
         // この版までは取り込んだので覚えておく（送信に失敗しても、次に偽の競合を出さない）
         if (remote) { await this.remember(merged); await this.save({ base: indexOf(remote), version: state.version }); }
         await this.exchangeFiles(applied, state.files);
+        const upload = guarded ? guarded.restore(applied) : applied;
         let version = state.version;
-        if (!remote || !sameData(applied, remote)) {
-          const sealed = await seal(session.key, text.encode(JSON.stringify(applied)), context(session.vault, 'ledger', 'ledger', state.version + 1), { compress: true });
+        if (!remote || !sameData(upload, remote)) {
+          const sealed = await seal(session.key, text.encode(JSON.stringify(upload)), context(session.vault, 'ledger', 'ledger', state.version + 1), { compress: true });
           const response = await this.request('PUT', '/v1/ledger', { headers: { 'x-base-version': String(state.version), 'content-type': 'application/octet-stream' }, body: sealed, allow: [409] });
           if (response.status === 409) { // ほかの端末が先に書いた：合わせ直す
             state = await this.state();
@@ -114,10 +120,10 @@ export class SyncEngine {
           version = (await response.json()).version;
         }
         await this.remember(merged);
-        // 前回は使っていて、利用者が削除した原本は、置き場からも消す
-        const used = [...new Set(applied.receipts.flatMap((r) => r.files))];
+        // 前回は使っていて、利用者が削除した原本は、置き場からも消す（置き場に残す記録の原本は消さない）
+        const used = [...new Set(upload.receipts.flatMap((r) => r.files))];
         for (const name of (this.session.files ?? []).filter((n) => !used.includes(n))) await this.request('DELETE', `/v1/files/${name}`);
-        await this.save({ version, base: indexOf(applied), counts: liveCounts(applied), files: used, lastSyncAt: this.now(), lastError: null });
+        await this.save({ version, base: indexOf(upload), counts: liveCounts(upload), files: used, lastSyncAt: this.now(), lastError: null });
         return { status: 'ok', version, added: merged.added, updated: merged.updated, conflicts: merged.conflicts.length };
       }
       throw new SyncError('busy');

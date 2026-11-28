@@ -1,5 +1,5 @@
 // お知らせ：支払い・入金の予定、予算、資金不足、契約の期限。記録と設定から都度作る。
-import { addDays, daysBetween } from './date.js';
+import { addDays, daysBetween, jpDay } from './date.js';
 import { events, forecast, TYPES } from './calendar.js';
 import { budgetStatuses } from './planning.js';
 import { categoryName } from './ledger.js';
@@ -20,17 +20,17 @@ export function alerts(data, today, prefs = DEFAULTS) {
   for (const e of upcoming) {
     const id = `${e.type}:${e.ref?.recurringID ?? e.ref?.cardID ?? e.ref?.occurrence?.sourceID}:${e.day}`;
     const money = e.amount == null ? '金額未定' : yen(e.amount);
-    if (e.state === 'overdue') add('overdue', 1, e.day, id, `${e.title}：予定日を過ぎて記録がありません`, `${e.day}　${money}`);
+    if (e.state === 'overdue') add('overdue', 1, e.day, id, `${e.title}：予定日を過ぎて記録がありません`, `${jpDay(e.day)}　${money}`);
     else if (e.state === 'planned' && daysBetween(today, e.day) <= p.daysBefore) {
-      if (e.type === 'payday') add('payday', 3, e.day, id, `${when(e.day)}は ${e.title} の入金予定です`, `${e.day}　${money}`);
-      else add('payment', daysBetween(today, e.day) <= 1 ? 1 : 2, e.day, id, `${when(e.day)}：${e.title}（${TYPES[e.type]}）`, `${e.day}　${money}${e.byCard ? '（カード払い）' : ''}`);
+      if (e.type === 'payday') add('payday', 3, e.day, id, `${when(e.day)}は ${e.title} の入金予定です`, `${jpDay(e.day)}　${money}`);
+      else add('payment', daysBetween(today, e.day) <= 1 ? 1 : 2, e.day, id, `${when(e.day)}：${e.title}（${TYPES[e.type]}）`, `${jpDay(e.day)}　${money}${e.byCard ? '（カード払い）' : ''}`);
     } else if (e.state === 'info' && e.day >= today) {
       const limit = e.title.includes('無料期間') ? 7 : 30;
-      if (daysBetween(today, e.day) <= limit) add('contract', 2, e.day, `${id}:${e.title}`, `${when(e.day)}：${e.title}`, e.day);
+      if (daysBetween(today, e.day) <= limit) add('contract', 2, e.day, `${id}:${e.title}`, `${when(e.day)}：${e.title}`, jpDay(e.day));
     }
   }
   const view = forecast(data, today, addDays(today, 45));
-  if (view.shortage) add('shortage', 1, view.shortage.day, view.shortage.day, `${view.shortage.day}に現金・口座の残高が不足する見込みです`, `予定の支払いから計算した残高 ${yen(view.shortage.balance)}`);
+  if (view.shortage) add('shortage', 1, view.shortage.day, view.shortage.day, `${jpDay(view.shortage.day)}に現金・口座の残高が不足する見込みです`, `予定の支払いから計算した残高 ${yen(view.shortage.balance)}`);
   const month = monthContaining(today, data);
   for (const s of budgetStatuses(data, month, 'all', today)) {
     if (!s.over && !s.willExceed) continue;

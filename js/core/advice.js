@@ -1,6 +1,6 @@
 // 見直し候補と改善提案。記録と設定からの計算だけで、AIの推測は使わない。
 // 「不要」と断定せず、理由と金額を示して、利用者が判断する。削減できる額が分からないものは null。
-import { addDays, addMonths, daysBetween, monthOf, monthTitle } from './date.js';
+import { addDays, addMonths, daysBetween, monthOf, monthTitle, jpDay, jpRange } from './date.js';
 import { live, find, inPeriod, categoryName, isUnknownCategory } from './ledger.js';
 import { periodRange, monthContaining, balance, bills } from './finance.js';
 import { occurrences, status, unpaid, CYCLE_MONTHS, INSURANCE } from './schedule.js';
@@ -41,7 +41,7 @@ function allFindings(data, today, scope) {
   // ---- 資金と予定
   const view = outlook(data, today);
   if (view?.isShort) {
-    add({ key: `short:${view.payday.day}`, type: '資金不足', priority: 1, title: '給料日までに資金が足りなくなる予定です', target: `次の給料日 ${view.payday.day}`,
+    add({ key: `short:${view.payday.day}`, type: '資金不足', priority: 1, title: '給料日までに資金が足りなくなる予定です', target: `次の給料日 ${jpDay(view.payday.day)}`,
       current: `残高 ${yen(view.balance)}、予定の支払い ${yen(view.scheduled)}`, problem: `${yen(-view.available)} 不足する計算です。`,
       basis: '現金・口座の残高から、給料日の前日までの固定費とカード引き落としを引いた結果', action: '支払い日の変更、口座間の振替、支出の延期を検討してください。',
       assumption: view.unknownCount || view.unknownAccounts ? `金額未定の予定${view.unknownCount}件、残高未入力の口座${view.unknownAccounts}件は含みません。` : '登録した予定と残高だけで計算しています。' });
@@ -60,7 +60,7 @@ function allFindings(data, today, scope) {
   const overdue = unpaid(data, addDays(today, -1), (c) => costs.includes(c));
   if (overdue.length) {
     add({ key: `overdue:${overdue[0].recurringID}:${overdue[0].dueDay}`, type: '記録もれ', priority: 1, title: `支払いの記録がない予定が${overdue.length}件あります`, target: '固定費・保険・サブスク・負債',
-      current: `最も古い予定日 ${overdue[0].dueDay}`, problem: '支払い忘れか、記録もれの可能性があります。', basis: '予定日を過ぎて、支払いも見送りも記録されていない予定',
+      current: `最も古い予定日 ${jpDay(overdue[0].dueDay)}`, problem: '支払い忘れか、記録もれの可能性があります。', basis: '予定日を過ぎて、支払いも見送りも記録されていない予定',
       action: '資産管理の各タブで「支払い」を記録してください。' });
   }
 
@@ -72,7 +72,7 @@ function allFindings(data, today, scope) {
     add({ key: `budget:${s.budget.id}:${s.range.start}`, type: '予算', priority: s.over ? 1 : 2, title: s.over ? `${name}の予算を超えています` : `${name}の予算を超える見込みです`,
       target: `${name}（${SCOPES[s.budget.scope]}）`, current: `使用 ${yen(s.used)} ／ 予算 ${yen(s.budget.amount)}`, categoryID: s.budget.categoryID,
       problem: s.over ? `${yen(s.over)} の超過です。` : `期間末の予測は ${yen(s.forecast.amount)} です。`,
-      basis: s.over ? `${s.range.start}〜${s.range.end}の記録` : '実績＋残りの予定＋固定費以外の1日平均×残り日数（予測）',
+      basis: s.over ? `${jpRange(s.range.start, s.range.end)}の記録` : '実績＋残りの予定＋固定費以外の1日平均×残り日数（予測）',
       action: '残りの期間の支出を確認し、予算か使い方を見直してください。', assumption: s.over ? '' : '予測は目安です。' });
   }
   const base = baseline(data, today, scope);
@@ -87,7 +87,7 @@ function allFindings(data, today, scope) {
     if (s.saved == null || s.remaining === 0) continue;
     if (s.overdue) {
       add({ key: `goal-over:${goal.id}`, type: '貯蓄不足', priority: 2, title: `目標「${goal.name}」の期限が過ぎています`, target: goal.name, current: `現在 ${yen(s.saved)} ／ 目標 ${yen(goal.targetAmount)}`,
-        problem: `あと ${yen(s.remaining)} です。`, basis: `期限 ${goal.targetDay}`, action: '期限か目標金額を見直してください。' });
+        problem: `あと ${yen(s.remaining)} です。`, basis: `期限 ${jpDay(goal.targetDay)}`, action: '期限か目標金額を見直してください。' });
     } else if (s.required != null && base && base.income > 0 && s.required > Math.max(0, base.net)) {
       add({ key: `goal:${goal.id}`, type: '貯蓄不足', priority: 2, title: `目標「${goal.name}」は今のペースでは届かない可能性があります`, target: goal.name,
         current: `毎月の必要額 ${yen(s.required)}`, problem: `直近の毎月の黒字（${yen(base.net)}）より多く必要です。`, basis: `残り ${yen(s.remaining)} ÷ ${s.monthsLeft}か月`,
@@ -101,7 +101,7 @@ function allFindings(data, today, scope) {
     const sub = cost.subscription;
     if (sub?.trialEndDay && sub.trialEndDay >= today && daysBetween(today, sub.trialEndDay) <= 14) {
       add({ key: `trial:${cost.id}:${sub.trialEndDay}`, type: '無料期間', priority: 1, title: `${cost.name}の無料期間がもうすぐ終わります`, target: cost.name, recurringID: cost.id,
-        current: cost.plannedAmount == null ? '料金は未入力' : `予定額 ${yen(cost.plannedAmount)}`, problem: `${sub.trialEndDay} に終了します。`, basis: '登録した無料期間の終了日',
+        current: cost.plannedAmount == null ? '料金は未入力' : `予定額 ${yen(cost.plannedAmount)}`, problem: `${jpDay(sub.trialEndDay)}に終了します。`, basis: '登録した無料期間の終了日',
         action: '続けない場合は、終了日より前に契約先で解約してください。', caution: 'このアプリは解約しません。' });
     }
     if (cost.kind === 'subscription' && sub?.usage === 'rarely') {
@@ -114,7 +114,7 @@ function allFindings(data, today, scope) {
       const day = [cost.insurance.reviewDay, cost.insurance.renewalDay].filter((d) => d && d >= today && daysBetween(today, d) <= 60).sort()[0];
       if (day) {
         add({ key: `insurance-date:${cost.id}:${day}`, type: '保険', priority: 2, title: `${cost.name}の見直し・更新の時期が近づいています`, target: cost.name, recurringID: cost.id,
-          current: monthly == null ? '保険料は未入力' : `月あたり ${yen(monthly)}`, problem: `${day} が予定日です。`, basis: '登録した見直し日・更新日',
+          current: monthly == null ? '保険料は未入力' : `月あたり ${yen(monthly)}`, problem: `${jpDay(day)}が予定日です。`, basis: '登録した見直し日・更新日',
           action: '保障の内容と保険料を、保険会社や担当者に確認してください。', caution: '保障を減らすと、万一の備えが不足することがあります。' });
       }
     }
@@ -192,7 +192,7 @@ function allFindings(data, today, scope) {
     // 1枚のレシートを項目に分けた記録は除く
     if (new Set(list.map((t) => t.receiptID ?? t.id)).size < 2) continue;
     const t = list[0];
-    add({ key: `double:${list.map((x) => x.id).sort()[0]}`, type: '二重登録', priority: 2, title: '同じ支払いが2回記録されている可能性があります', target: `${t.day} ${t.storeName}`,
+    add({ key: `double:${list.map((x) => x.id).sort()[0]}`, type: '二重登録', priority: 2, title: '同じ支払いが2回記録されている可能性があります', target: `${jpDay(t.day)} ${t.storeName}`,
       current: `${yen(t.amount)} × ${list.length}件`, problem: '日付・金額・店舗名が同じ記録があります。', basis: '直近90日の記録', action: '取引履歴で確認し、重複なら削除してください。', caution: '別々の買い物なら「対象外」にしてください。' });
   }
   // 同じ店での少額の支払いの繰り返し

@@ -9,7 +9,7 @@ import * as R from '../core/receipt.js';
 import { Classifier, sourceTitle } from '../core/classify.js';
 import { apply as learnedName, remember } from '../core/learn-names.js';
 import { parseAmount, yen, signed } from '../core/money.js';
-import { today, isDay } from '../core/date.js';
+import { today, isDay, jpDay } from '../core/date.js';
 import { monthContaining } from '../core/finance.js';
 import { decode, compress } from '../image.js';
 
@@ -315,7 +315,7 @@ function receiptReview(app, job, next, redraw) {
       note(same ? '同じ画像・文字は、すでに取り込んでいます。' : '同じ金額の記録が近い日にあります。二重登録に注意してください。', 'note warn'),
       similar.slice(0, 4).map((s) => {
         const attached = store.data.transactions.some((t) => s.entryIDs.includes(t.id) && t.receiptID);
-        return h('div', { className: 'row' }, h('span', {}, `${s.day}　${yen(s.amount)}　${s.storeName}`),
+        return h('div', { className: 'row' }, h('span', {}, `${jpDay(s.day)}　${yen(s.amount)}　${s.storeName}`),
           attached ? h('small', {}, 'レシート添付済み') : button('この記録にレシートを付ける', async () => {
             try { await store.attachDocument(record(), s.entryIDs, result.files); await rememberNames(); next(true); } catch (error) { failure.textContent = error.message; }
           }, 'outline'));
@@ -426,7 +426,7 @@ function statementReview(app, result, next) {
   function draw() {
     list.replaceChildren(...rows.map((r, i) => h('div', { className: 'line' },
       h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: r.included, disabled: r.status === 'cardWithdrawal' || !r.day, 'data-row': String(i), onchange: (e) => { r.included = e.target.checked; draw(); } }),
-        h('span', {}, `${r.day ?? '日付不明'}　${r.description}`), h('b', { className: `money ${r.isIncome ? 'income' : 'expense'}` }, `${r.isIncome ? '+' : '-'}${yen(r.amount)}`)),
+        h('span', {}, `${r.day ? jpDay(r.day) : '日付不明'}　${r.description}`), h('b', { className: `money ${r.isIncome ? 'income' : 'expense'}` }, `${r.isIncome ? '+' : '-'}${yen(r.amount)}`)),
       h('div', { className: 'line-sub' }, h('small', {}, note_(r)),
         r.included ? [button(r.isIncome ? '支出にする' : '収入にする', () => { r.isIncome = !r.isIncome; r.categoryID = null; draw(); }, 'link'),
           button(r.categoryID ? L.categoryName(store.data, r.categoryID) : '項目を選ぶ', () => categoryPicker(app, r.isIncome ? 'income' : 'expense', r.categoryID, (id) => { r.categoryID = id; draw(); }),
@@ -478,7 +478,7 @@ export function openReceipt(app, id) {
       images.replaceChildren(...(found.length ? found : [note('原本は保存していないか、削除されています（別の端末で取り込んだ場合は、その端末のバックアップを合わせてください）。')]));
     })();
     return h('div', {},
-      panel(kindName[receipt.kind], row('店舗名', receipt.storeName || '未入力'), row('日付', receipt.day), row('合計', yen(receipt.total), 'large'),
+      panel(kindName[receipt.kind], row('店舗名', receipt.storeName || '未入力'), row('日付', jpDay(receipt.day)), row('合計', yen(receipt.total), 'large'),
         receipt.lines.map((l) => row(`${l.name}（${L.categoryName(app.store.data, l.categoryID)}）`, yen(l.amount)))),
       images,
       h('div', { className: 'actions' },

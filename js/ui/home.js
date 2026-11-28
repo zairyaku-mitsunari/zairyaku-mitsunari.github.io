@@ -42,6 +42,9 @@ export function homeView(app) {
   const current = app.month === F.monthContaining(now, data);
   const withdrawal = next ? `${parts(next.day)[1]}月${parts(next.day)[2]}日（${weekdayName(next.day)}）${yen(next.amount)}`
     : data.cards.some(F.isConfigured) ? '予定なし' : '締め日を設定';
+  const kinds = new Set(L.inPeriod(data, range, app.scope).map((t) => t.kind));
+  const hasIncome = kinds.has('income'), hasExpense = kinds.has('expense') || kinds.has('refund');
+  const shown = (has, value) => (has ? value : '記録なし');
   const figure = (title, value, className) => h('div', { className: `figure ${className}` }, h('span', {}, title), h('strong', {}, value));
 
   return h('div', { className: 'home' },
@@ -54,15 +57,15 @@ export function homeView(app) {
         h('div', { className: 'summary-head' },
           h('div', { className: 'period' },
             button('‹', () => app.shiftMonth(-1), 'step', { 'aria-label': '前の月' }),
-            h('strong', {}, current ? '今月の収支' : '収支'),
-            h('span', {}, calendar ? `（${monthTitle(app.month)}）` : `（${shortRange(range)}）`),
+            h('div', { className: 'period-text' }, h('strong', {}, current ? '今月の収支' : '収支'),
+              h('span', {}, calendar ? `（${monthTitle(app.month)}）` : `（${shortRange(range)}）`)),
             button('›', () => app.shiftMonth(1), 'step', { 'aria-label': '次の月' })),
           app.scopeSelect(),
           button('詳細 ›', () => app.go('history'), 'link')),
         h('div', { className: 'figures' },
-          figure(business ? '売上' : '収入', yen(sum.income), 'income'),
-          figure(business ? '経費' : '支出', yen(sum.expense), 'expense'),
-          figure(business ? '利益' : '収支', sum.net > 0 ? signed(sum.net) : yen(sum.net), 'net')),
+          figure(business ? '売上' : '収入', shown(hasIncome, yen(sum.income)), 'income'),
+          figure(business ? '経費' : '支出', shown(hasExpense, yen(sum.expense)), 'expense'),
+          figure(business ? '利益' : '収支', shown(hasIncome || hasExpense, sum.net > 0 ? signed(sum.net) : yen(sum.net)), 'net')),
         h('div', { className: 'wealth' },
           h('button', { type: 'button', className: 'wealth-item', onclick: () => app.go('assets', 'accounts') },
             h('img', { src: 'assets/home_coins.png', alt: '' }),

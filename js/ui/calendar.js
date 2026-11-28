@@ -5,7 +5,7 @@ import { lineChart, COLORS, short } from './chart.js';
 import { events, forecast } from '../core/calendar.js';
 import { holidays } from '../core/holidays.js';
 import { yen } from '../core/money.js';
-import { today, addDays, addMonths, monthRange, monthTitle, weekday, parts, daysBetween } from '../core/date.js';
+import { today, addDays, addMonths, monthRange, monthTitle, weekday, parts, daysBetween, jpDay, jpShort } from '../core/date.js';
 
 export function calendarView(app) {
   const { data } = app.store;
@@ -47,8 +47,8 @@ export function calendarView(app) {
     panel(`${parts(selected)[1]}月${parts(selected)[2]}日の予定と実績`, items.length ? items.map((e) => eventRow(app, e, now)) : note('予定はありません。'),
       day && day.balance != null ? row('この日の終わりの残高の見通し', yen(day.balance), day.balance < 0 ? 'large expense' : 'large') : null),
     panel('残高の見通し（予定からの計算）',
-      view.shortage ? note(`${view.shortage.day}に、現金・口座の残高が ${yen(-view.shortage.balance)} 不足する見込みです。`, 'note warn') : view.start != null ? note(`${view.days.at(-1).day}まで、不足する日はありません。`) : null,
+      view.shortage ? note(`${jpDay(view.shortage.day)}に、現金・口座の残高が ${yen(-view.shortage.balance)} 不足する見込みです。`, 'note warn') : view.start != null ? note(`${jpDay(view.days.at(-1).day)}まで、不足する日はありません。`) : null,
       view.start == null ? note('口座の初期残高を入力すると、残高を見通せます。', 'note warn')
-        : lineChart({ title: '残高の見通し', labels: chartDays.map((d) => `${parts(d.day)[1]}/${parts(d.day)[2]}`), series: [{ name: '残高の見通し', color: COLORS.blue, values: chartDays.map((d) => d.balance) }] }),
+        : lineChart({ title: '残高の見通し', labels: chartDays.map((d) => jpShort(d.day)), series: [{ name: '残高の見通し', color: COLORS.blue, values: chartDays.map((d) => d.balance) }] }),
       note(`今日の残高に、給料の予定、固定費など、カードの引き落としを足し引きした予測です。日々の買い物などの支出は含みません。${view.unknownAccounts ? `初期残高が未入力の口座${view.unknownAccounts}件は含みません。` : ''}${view.unknownAmounts ? `金額が分からない予定${view.unknownAmounts}件は含みません。` : ''}`)));
 }

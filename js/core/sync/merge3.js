@@ -5,6 +5,7 @@
 import { LISTS, suspectedDuplicates } from '../merge.js';
 import { live, find, categoryName, kindTitle } from '../ledger.js';
 import { yen } from '../money.js';
+import { jpDay, monthTitle } from '../date.js';
 
 /** 欄の順番に左右されない文字列 */
 export const stable = (value) => (Array.isArray(value) ? `[${value.map(stable).join(',')}]`
@@ -76,7 +77,7 @@ export function mergeSync(local, remote, base = null) {
 /** 合わせた後に、利用者に確かめてもらうこと */
 export function reviewItems(data, suspects = []) {
   const items = [];
-  const entry = (t) => `${t.day} ${kindTitle[t.kind]} ${yen(t.amount)} ${t.storeName || (t.categoryID ? categoryName(data, t.categoryID) : '')}`;
+  const entry = (t) => `${jpDay(t.day)} ${kindTitle[t.kind]} ${yen(t.amount)} ${t.storeName || (t.categoryID ? categoryName(data, t.categoryID) : '')}`;
   const alive = new Map(live(data.transactions).map((t) => [t.id, t]));
   for (const [a, b] of suspects) {
     if (!alive.has(a) || !alive.has(b)) continue;
@@ -86,12 +87,12 @@ export function reviewItems(data, suspects = []) {
   const paid = live(data.recurringPayments).filter((p) => p.isSkipped || alive.has(p.entryID));
   for (const g of groups(paid, (p) => `${p.recurringID}/${p.dueMonth}`)) {
     const name = find(data.recurringCosts, g[0].recurringID)?.name ?? '固定費';
-    items.push({ key: `paid:${g.map((p) => p.id).sort().join(':')}`, type: 'payment', title: `${name}（${g[0].dueMonth}）の支払いが${g.length}件あります`,
+    items.push({ key: `paid:${g.map((p) => p.id).sort().join(':')}`, type: 'payment', title: `${name}（${monthTitle(g[0].dueMonth)}）の支払いが${g.length}件あります`,
       detail: g.map((p) => (p.isSkipped ? '今回は払わない' : entry(alive.get(p.entryID)))), ids: g.map((p) => p.id) });
   }
   const received = live(data.incomeReceipts).filter((r) => r.isSkipped || alive.has(r.entryID));
   for (const g of groups(received, (r) => `${r.sourceID}/${r.month}/${r.bonusID ?? ''}`)) {
-    items.push({ key: `received:${g.map((r) => r.id).sort().join(':')}`, type: 'income', title: `${find(data.incomeSources, g[0].sourceID)?.name ?? '収入'}（${g[0].month}）の入金が${g.length}件あります`,
+    items.push({ key: `received:${g.map((r) => r.id).sort().join(':')}`, type: 'income', title: `${find(data.incomeSources, g[0].sourceID)?.name ?? '収入'}（${monthTitle(g[0].month)}）の入金が${g.length}件あります`,
       detail: g.map((r) => (r.isSkipped ? '入金なし' : entry(alive.get(r.entryID)))), ids: g.map((r) => r.id) });
   }
   const add = (type, g, title, detail) => items.push({ key: `${type}:${g.map((x) => x.id).sort().join(':')}`, type, title, detail, ids: g.map((x) => x.id) });

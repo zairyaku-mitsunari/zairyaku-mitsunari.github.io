@@ -52,7 +52,8 @@ export function lineChart({ title, labels, series, zero = false }) {
   for (const t of marks) {
     svg.append(s('line', { x1: left, x2: width - right, y1: y(t), y2: y(t), class: t === 0 ? 'axis' : 'grid' }), s('text', { x: left - 5, y: y(t) + 3, 'text-anchor': 'end', class: 'tick' }, document.createTextNode(short(t))));
   }
-  const every = Math.max(1, Math.ceil(labels.length / 6));
+  // 横軸の名前が長いとき（「12月26日」など）は、重ならないように数を減らす
+  const every = Math.max(1, Math.ceil(labels.length / (labels.some((l) => l.length > 4) ? 4 : 6)));
   labels.forEach((label, i) => {
     if ((labels.length - 1 - i) % every === 0) svg.append(s('text', { x: x(i), y: height - 6, 'text-anchor': i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle', class: 'tick' }, document.createTextNode(label)));
   });

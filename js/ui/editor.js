@@ -2,7 +2,7 @@
 import { h, button, sheet, note, confirmSheet } from './dom.js';
 import * as L from '../core/ledger.js';
 import { parseAmount, yen } from '../core/money.js';
-import { today, isDay } from '../core/date.js';
+import { today, isDay, jpDay } from '../core/date.js';
 import { monthContaining } from '../core/finance.js';
 import { categoryPicker } from './picker.js';
 import { openImport, openReceipt } from './import.js';
@@ -97,7 +97,7 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
 }
 
 async function remove(app, entry, close) {
-  const ok = await confirmSheet('この記録を削除しますか？', `${entry.day}　${L.entryTitle(app.store.data, entry)}　${yen(entry.amount)}`, '削除する');
+  const ok = await confirmSheet('この記録を削除しますか？', `${jpDay(entry.day)}　${L.entryTitle(app.store.data, entry)}　${yen(entry.amount)}`, '削除する');
   if (!ok) return;
   if (await app.perform(async () => { await app.store.deleteTransaction(entry.id); return true; })) {
     app.deleted = entry.id;
@@ -109,7 +109,7 @@ async function remove(app, entry, close) {
 /** 元の支出が見つからない返金（取り込みなどで起きる）。削除だけできる。 */
 function openOrphanRefund(app, entry) {
   sheet(L.kindTitle[entry.kind], (close) => h('div', {},
-    note(`${entry.day}　${yen(entry.amount)}`, 'message'), note(L.sourceName(app.store.data, entry)),
+    note(`${jpDay(entry.day)}　${yen(entry.amount)}`, 'message'), note(L.sourceName(app.store.data, entry)),
     note('返金の元になる支出がないため、編集できません。不要な場合は削除してください。'),
     h('div', { className: 'actions' }, button('削除', () => remove(app, entry, close), 'danger'), button('閉じる', close, 'gold'))), { head: 'input' });
 }

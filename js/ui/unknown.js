@@ -6,7 +6,7 @@ import { lineChart, COLORS } from './chart.js';
 import * as L from '../core/ledger.js';
 import * as U from '../core/unknown.js';
 import { yen, signed } from '../core/money.js';
-import { today, monthTitle } from '../core/date.js';
+import { today, monthTitle, jpDay } from '../core/date.js';
 import { monthContaining, periodRange } from '../core/finance.js';
 
 export function reconcileSheet(app, account) {
@@ -62,7 +62,7 @@ export function identifySheet(app, entry) {
     const store = textField('店舗名・入金元', '');
     const memo = textField('メモ', '');
     return {
-      content: [note(`不明金（${L.kindTitle[entry.kind]}）${yen(entry.amount)}　${entry.day}`, 'message'), amount.element, day.element,
+      content: [note(`不明金（${L.kindTitle[entry.kind]}）${yen(entry.amount)}　${jpDay(entry.day)}`, 'message'), amount.element, day.element,
         h('div', { className: 'field' }, h('span', {}, '項目'), category), store.element, memo.element,
         note('一部だけ分かった場合は、残りは不明金のままです。合計と口座の残高は変わりません。レシートから登録し直す必要はありません（登録すると二重になります）。')],
       save: async () => {
@@ -134,12 +134,12 @@ export function unknownPanel(app, range) {
   const cell = (amount, count) => (count ? `${yen(amount)}（${count}件）` : '—');
   return panel('不明金',
     row('支出の不明金', cell(now.expense, now.expenseCount), 'expense'), row('収入の不明金', cell(now.income, now.incomeCount), 'income'),
-    list.slice(0, 8).map((t) => h('div', { className: 'row' }, h('span', {}, `${t.day}　${L.sourceName(data, t)}　${L.kindTitle[t.kind]} ${yen(t.amount)}`),
-      button('直す', () => app.edit(t), 'outline small', { 'aria-label': `${t.day}の不明金 ${yen(t.amount)}を直す` }))),
+    list.slice(0, 8).map((t) => h('div', { className: 'row' }, h('span', {}, `${jpDay(t.day)}　${L.sourceName(data, t)}　${L.kindTitle[t.kind]} ${yen(t.amount)}`),
+      button('直す', () => app.edit(t), 'outline small', { 'aria-label': `${jpDay(t.day)}の不明金 ${yen(t.amount)}を直す` }))),
     list.length > 8 ? note(`ほか${list.length - 8}件は、取引履歴で「不明金」を検索してください。`) : null,
     lineChart({ title: '不明金の推移', labels: series.map((s) => `${Number(s.month.slice(5))}月`), zero: true,
       series: [{ name: '支出の不明金', color: COLORS.gold, values: series.map((s) => s.expense) }, { name: '収入の不明金', color: COLORS.blue, values: series.map((s) => s.income) }] }),
     h('details', { id: 'unknown-table' }, h('summary', {}, '月ごとの金額と件数'),
       series.slice().reverse().map((s) => row(`${monthTitle(s.month)}度`, `支出 ${cell(s.expense, s.expenseCount)}　収入 ${cell(s.income, s.incomeCount)}`)),
-      note(`${periodRange(series[0].month, data).start} 以降の12か月度です。`)));
+      note(`${jpDay(periodRange(series[0].month, data).start)}以降の12か月度です。`)));
 }
