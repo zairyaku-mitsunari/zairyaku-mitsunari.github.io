@@ -39,7 +39,7 @@ Object.assign(Store.prototype, {
     });
   },
 
-  /** changes にある欄だけを変える：name・parentID・defaultScope・costNature・necessity */
+  /** changes にある欄だけを変える：name・parentID・defaultScope・costNature・necessity・colorValue */
   updateCategory(id, changes) {
     return this.commit((data) => {
       const old = target(data, id);
@@ -54,6 +54,10 @@ Object.assign(Store.prototype, {
         }
       }
       if ('defaultScope' in changes) next.defaultScope = changes.defaultScope || null;
+      if ('colorValue' in changes) {
+        if (changes.colorValue != null && !(Number.isInteger(changes.colorValue) && changes.colorValue >= 0 && changes.colorValue <= 0xFFFFFF)) throw new LedgerError('色の指定が正しくありません。');
+        next.colorValue = changes.colorValue ?? null;
+      }
       if (old.kind === 'expense' && !old.isGroup) {
         if ('costNature' in changes) next.costNature = changes.costNature || null;
         if ('necessity' in changes) {

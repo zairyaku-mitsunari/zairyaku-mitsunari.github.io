@@ -3,6 +3,9 @@ import { h, button, sheet, panel, row, note, screenHead } from './dom.js';
 import { field, textField, moneyField, dateField, selectField, checkField, accountField, sourceField, editorSheet, requireValid } from './form.js';
 import { categoryPicker } from './picker.js';
 import { entryRow } from './screens.js';
+import { prepaySheet } from './loansheet.js';
+import { insurancePanel } from './insurancepanel.js';
+import { reportsSheet } from './reports.js';
 import { paymentsView } from './payments.js';
 import { calendarView } from './calendar.js';
 import { reconcileSheet, overlapField } from './unknown.js';
@@ -225,8 +228,8 @@ function billForm(app, card, bill, kind, draw) {
 // ---- 固定費・保険・サブスク・負債
 
 const PRESETS = {
-  fixed: ['住宅ローン', '家賃', '電気代', 'ガス代', '水道代', '携帯電話料金', 'インターネット料金'],
-  subscription: ['ChatGPT', 'Claude', 'Gemini', 'Canva', 'Suno'],
+  fixed: ['住宅ローン', '家賃', '電気代', 'ガス代', '水道代', '携帯電話料金', 'インターネット料金', '仕送り', '学費', 'ジム会費'],
+  subscription: ['ChatGPT', 'Claude', 'Gemini', 'Canva', 'Suno', '画像生成AI', '動画生成AI', '動画配信サービス', '音楽配信サービス', 'クラウドストレージ'],
 };
 
 function recurring(app, kind, now) {
@@ -240,6 +243,7 @@ function recurring(app, kind, now) {
     h('div', { className: 'actions start' }, button(`${S.KINDS[kind]}を追加`, () => recurringEditor(app, kind), 'gold', { id: 'add-recurring' }), presets?.element),
     panel(null, row('月あたり（予定額を換算）', planned(total, total.monthly), 'large'), row('1年あたり（予定額）', planned(total, total.yearly)),
       note(`予定の金額から計算した目安です。実際の支払いは取引履歴で確認してください。${total.unknown ? `金額が未入力の${total.unknown}件は含みません。` : ''}`)),
+    kind === 'insurance' ? insurancePanel(app, () => reportsSheet(app, 'insurance')) : null,
     due.length ? panel('支払い予定（45日以内と記録のない過去分）', due.slice(0, 24).map((o) => {
       const cost = data.recurringCosts.find((c) => c.id === o.recurringID);
       return h('div', { className: 'due' }, h('span', {}, h('b', {}, cost.name), h('small', { className: o.dueDay < now ? 'warn-text' : '' }, `${jpWeek(o.dueDay)}${o.dueDay < now ? '・期限を過ぎています' : ''}`)),
@@ -270,6 +274,7 @@ function recurringPanel(app, cost, now) {
     extra.push(row('元本残高', balance ? yen(balance.amount) : '未入力', 'expense'));
     if (balance?.missing) extra.push(note(`元本の内訳が未入力の返済が${balance.missing}件あり、残高に反映していません。`, 'note warn'));
     if (cost.loan.annualRateMilli != null) extra.push(row('年利', `${rateText(cost.loan.annualRateMilli)}%`));
+    extra.push(h('div', { className: 'actions start' }, button('繰り上げ返済を試算', () => prepaySheet(app, cost), 'outline small', { 'aria-label': `${cost.name}の繰り上げ返済を試算` })));
   }
   return h('section', { className: 'panel' }, title(cost.name, cost.isActive ? null : h('small', {}, '解約・停止'), editButton(`${cost.name}を編集`, () => recurringEditor(app, cost.kind, cost))),
     row(`予定額（${S.CYCLES[cost.cycle]}）`, cost.plannedAmount == null ? '未入力' : yen(cost.plannedAmount), 'large'),
@@ -288,7 +293,7 @@ function parseRate(text) {
 export function recurringEditor(app, kind, cost = null, preset = '', defaults = {}) {
   editorSheet(app, `${S.KINDS[kind]}の${cost ? '編集' : '登録'}`, () => {
     const { data } = app.store;
-    let categoryID = cost?.categoryID ?? (preset ? L.selectable(data, 'expense').find((c) => c.name === preset)?.id : null) ?? null;
+    let categoryID = cost?.categoryID ?? (preset ? L.selectable(data, 'expense').find((c) => c.name === (preset === 'ジム会費' ? 'ジム' : preset))?.id : null) ?? null;
     const name = textField('名前', cost?.name ?? preset);
     const categoryButton = button('', () => categoryPicker(app, 'expense', categoryID, (id) => { categoryID = id; show(); }), 'select', { id: 'recurring-category' });
     const show = () => { categoryButton.textContent = categoryID ? L.categoryPath(app.store.data, categoryID) : '項目を選んでください ›'; };

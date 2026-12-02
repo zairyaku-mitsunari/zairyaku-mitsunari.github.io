@@ -1,5 +1,5 @@
 // 入力画面の共通部品
-import { h, button, sheet, note, confirmSheet } from './dom.js';
+import { h, button, sheet, note, confirmSheet, dateInput } from './dom.js';
 import * as L from '../core/ledger.js';
 import { parseAmount, yen } from '../core/money.js';
 
@@ -30,7 +30,7 @@ export function moneyField(label, initial = null, { negative = false, shown } = 
 }
 
 export function dateField(label, initial = '') {
-  const input = h('input', { type: 'date', value: initial ?? '', 'aria-label': label });
+  const input = dateInput({ value: initial ?? '', 'aria-label': label });
   return { element: field(label, input), input, value: () => input.value || null };
 }
 

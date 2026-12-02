@@ -1,5 +1,5 @@
 // 収入・支出の登録と編集、項目の選択と作成
-import { h, button, sheet, note, confirmSheet } from './dom.js';
+import { h, button, sheet, note, confirmSheet, dateInput } from './dom.js';
 import * as L from '../core/ledger.js';
 import { parseAmount, yen } from '../core/money.js';
 import { today, isDay, jpDay } from '../core/date.js';
@@ -25,7 +25,7 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
     const message = h('p', { className: 'error', role: 'alert' });
     const preview = h('p', { className: 'note' });
     const amount = h('input', { type: 'text', inputMode: 'numeric', placeholder: '例：1200', value: entry ? String(entry.amount) : '', className: 'amount', 'aria-label': '金額（円）', oninput: () => refresh() });
-    const day = h('input', { type: 'date', value: state.day, 'aria-label': '日付', oninput: () => refresh() });
+    const day = dateInput({ value: state.day, 'aria-label': '日付', oninput: () => refresh() });
     const categoryButton = button('', () => categoryPicker(app, state.kind, state.categoryID, (id) => {
       state.categoryID = id;
       const preset = L.find(data().categories, id)?.defaultScope;

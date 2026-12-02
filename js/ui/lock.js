@@ -158,6 +158,7 @@ function lockSettings(app) {
       const status = h('p', { className: 'note', role: 'status' });
       async function drawBio() {
         const available = await K.biometricAvailable();
+        if (!record) return; // 確かめている間にロックをオフにした
         area.replaceChildren(record.credentialID ? button('Face ID・Touch ID を使うのをやめる', async () => {
           const { credentialID, ...rest } = record;
           await app.perform(() => persist(app, rest));

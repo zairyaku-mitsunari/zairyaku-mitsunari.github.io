@@ -6,6 +6,9 @@ const stored = (key, fallback) => { try { return localStorage.getItem(`zairyaku-
 export const settings = () => ({ rate: Number(stored('rate', '1')), name: stored('name', ''), auto: stored('auto', 'off') === 'on', autoSend: stored('autosend', 'off') === 'on', length: stored('length', 'short') });
 export const save = (key, value) => localStorage.setItem(`zairyaku-voice-${key}`, value);
 
+// Safari は声の一覧を後から読み込むので、先に読み込みを始めておく
+if (supported()) speechSynthesis.getVoices();
+
 /** この端末の中で動く日本語の声 */
 export const voices = () => (supported() ? speechSynthesis.getVoices().filter((v) => v.localService && /^ja([-_]|$)/i.test(v.lang)) : []);
 

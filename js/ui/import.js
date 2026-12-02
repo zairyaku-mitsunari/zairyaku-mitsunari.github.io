@@ -1,5 +1,5 @@
 // レシート・明細の取り込み → 読み取り → 確認 → 一括登録、原本の表示
-import { h, button, sheet, panel, row, note, confirmSheet } from './dom.js';
+import { h, button, sheet, panel, row, note, confirmSheet, dateInput } from './dom.js';
 import { categoryPicker } from './picker.js';
 import { openCamera } from './camera.js';
 import { overlapField } from './unknown.js';
@@ -9,6 +9,7 @@ import * as R from '../core/receipt.js';
 import { Classifier, sourceTitle } from '../core/classify.js';
 import { apply as learnedName, remember } from '../core/learn-names.js';
 import { parseAmount, yen, signed } from '../core/money.js';
+import { isWide } from './dashboard.js';
 import { today, isDay, jpDay } from '../core/date.js';
 import { monthContaining } from '../core/finance.js';
 import { decode, compress } from '../image.js';
@@ -167,19 +168,24 @@ export function openImport(app, inputs = []) {
     function chooser() {
       const drop = h('div', { className: 'drop panel', ondragover: (e) => { e.preventDefault(); }, ondrop: (e) => { e.preventDefault(); add([...e.dataTransfer.files]); } },
         note('画像やPDFをここへドラッグ＆ドロップ（コピーした画像は貼り付けもできます）', 'message'));
+      const wide = isWide();
       return h('div', {},
-        registered ? note(`${registered}件の書類を登録しました。`, 'done') : null,
+        registered ? note(`${registered}件の書類を登録しました。続けて読み取れます。`, 'done') : null,
         h('div', { className: 'choices' },
-          button('端末のカメラで撮影（おすすめ）', () => native.click(), 'gold', { id: 'native-shot' }),
-          button('アプリ内カメラ（続けて撮影）', () => openCamera(add), 'outline', { id: 'open-camera' }),
-          button('画像・PDFを選ぶ', () => files.click()),
-          button('貼り付け', pasteButton, 'outline', { id: 'paste-button' })),
-        files, native, drop,
-        note('撮り方：レシート全体を入れ、明るい場所で真上から。影が入らないようにし、ぼけていないことを確かめてください。'),
-        panel('文字を貼り付けて読み取る', note('iPhoneの写真アプリでは、画像の文字を長押ししてコピーできます（テキスト認識表示）。文字認識より正確な場合があります。'), pasted,
-          h('div', { className: 'actions' }, button('文字から読み取る', addText, 'gold', { id: 'read-text' }))),
-        note('読み取りはこの端末の中で行い、画像も文字も外部には送りません。撮影した画像は写真アプリに保存しません。確認して登録するまで、記録は増えません。'),
-        note('文字認識は読み間違えます。登録の前に、必ず原本と見比べてください。', 'note warn'));
+          button(wide ? 'レシートの画像を選ぶ' : 'レシートを撮る', () => (wide ? files : native).click(), 'gold wide', { id: 'primary-shot' })),
+        note(wide ? '画像・PDFは、この画面へドラッグ＆ドロップ、またはコピーして貼り付け（⌘V）でも読み取れます。' : '撮ったあとは自動で読み取り、確認の画面に進みます。画像は端末の外に送らず、写真アプリにも保存しません。'),
+        h('details', { className: 'more-ways' }, h('summary', {}, 'ほかの方法（続けて撮影・画像やPDF・貼り付け・文字）'),
+          h('div', { className: 'choices' },
+            button('端末のカメラで撮影', () => native.click(), 'outline', { id: 'native-shot' }),
+            button('アプリ内カメラ（続けて撮影）', () => openCamera(add), 'outline', { id: 'open-camera' }),
+            button('画像・PDFを選ぶ', () => files.click(), 'outline'),
+            button('貼り付け', pasteButton, 'outline', { id: 'paste-button' })),
+          drop,
+          panel('文字を貼り付けて読み取る', note('iPhoneの写真アプリでは、画像の文字を長押ししてコピーできます（テキスト認識表示）。'), pasted,
+            h('div', { className: 'actions' }, button('文字から読み取る', addText, 'gold', { id: 'read-text' })))),
+        files, native,
+        note('撮り方：レシート全体を入れ、明るい場所で真上から。影とぼけに注意してください。'),
+        note('読み取りはこの端末の中で行い、確認して登録するまで記録は増えません。文字認識は読み間違えるので、登録の前に必ず原本と見比べてください。', 'note warn'));
     }
 
     draw();
@@ -389,7 +395,7 @@ function receiptReview(app, job, next, redraw) {
   }
 
   const field = (label, control) => h('label', { className: 'field' }, h('span', {}, label), control);
-  const day = h('input', { type: 'date', value: state.day, 'aria-label': '購入日', oninput: () => { state.day = day.value; update(); } });
+  const day = dateInput({ value: state.day, 'aria-label': '購入日', oninput: () => { state.day = day.value; update(); } });
   const totalInput = textInput('支払った合計', state.total, (v) => { state.total = v; update(); }, { inputMode: 'numeric' });
   const discount = textInput('全体の値引き', state.discount, (v) => { state.discount = v; update(); }, { inputMode: 'numeric' });
   const tax = textInput('上乗せされる消費税', state.tax, (v) => { state.tax = v; update(); }, { inputMode: 'numeric' });

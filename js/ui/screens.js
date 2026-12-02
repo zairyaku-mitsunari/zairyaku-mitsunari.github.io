@@ -14,6 +14,11 @@ import { setupGuide, featureSheet } from './setup.js';
 import { helpSheet } from './help.js';
 import { BASES } from '../core/payroll.js';
 import * as L from '../core/ledger.js';
+import * as H from '../core/history.js';
+import { selectField } from './form.js';
+import { entryTable } from './table.js';
+import { isWide } from './dashboard.js';
+import { SHORTCUTS } from './keys.js';
 import * as F from '../core/finance.js';
 import { yen } from '../core/money.js';
 import { today, monthTitle, shortRange, weekdayName, parts, jpDay, jpShort } from '../core/date.js';
@@ -28,31 +33,60 @@ export function periodBar(app) {
     button('›', () => app.shiftMonth(1), 'step', { 'aria-label': '次の月' }), app.scopeSelect());
 }
 
-export function entryRow(app, t, onClick = () => app.edit(t)) {
+export function entryRow(app, t, onClick = () => app.edit(t), { year = false } = {}) {
   const { data } = app.store;
   const sign = t.kind === 'expense' ? '-' : t.kind === 'income' || t.kind === 'refund' ? '+' : '';
   const detail = [t.storeName, t.accountID || t.cardID ? L.sourceName(data, t) : '', t.memo].filter(Boolean).join('・');
   return h('button', { type: 'button', className: 'entry', onclick: onClick },
-    h('span', { className: 'date' }, jpShort(t.day), h('small', {}, weekdayName(t.day))),
+    h('span', { className: 'date' }, jpShort(t.day), h('small', {}, year ? `${parts(t.day)[0]}年` : weekdayName(t.day))),
     h('span', { className: 'what' }, h('b', {}, L.entryTitle(data, t), t.kind === 'refund' ? '（返金）' : '', t.receiptID ? ' 📎' : ''), h('small', {}, detail)),
     h('span', { className: `money ${t.kind}` }, sign + yen(t.amount)));
 }
 
+// 一度に描く件数の上限（多いときは、条件を絞るよう案内する。合計は全件で計算する）
+const SHOWN = 300;
+
 export function historyView(app) {
+  const filters = (app.filters ??= { ...H.DEFAULTS });
   const list = h('div', { className: 'entries' });
   const totals = h('p', { className: 'totals' });
+  const title = h('summary', {});
   const search = h('input', { type: 'search', placeholder: '検索（店舗名・項目・メモ・金額）', 'aria-label': '検索', value: app.keyword, oninput: () => { app.keyword = search.value; draw(); } });
   function draw() {
     const { data } = app.store;
-    const found = L.search(data, L.inPeriod(data, F.periodRange(app.month, data), app.scope), app.keyword).sort(L.newestFirst);
+    const range = H.rangeOf(filters, app.month, F.periodRange(app.month, data));
+    const narrowed = H.narrow(data, L.inPeriod(data, range, app.scope), filters);
+    const found = H.order(data, L.search(data, narrowed, app.keyword), filters.sort);
     const sum = (kinds) => found.filter((t) => kinds.includes(t.kind)).reduce((s, t) => s + (t.kind === 'refund' ? -t.amount : t.amount), 0);
     // 記録がないことと、合計が0円であることを分ける
     const shown = (kinds) => (found.some((t) => kinds.includes(t.kind)) ? yen(sum(kinds)) : '記録なし');
     totals.textContent = `${found.length}件　収入 ${shown(['income'])}　支出 ${shown(['expense', 'refund'])}`;
-    list.replaceChildren(...(found.length ? found.map((t) => entryRow(app, t)) : [note('この条件の記録はありません。')]));
+    const count = H.changed(filters);
+    title.textContent = count ? `絞り込み・並べ替え（${count}件の条件を使用中）` : '絞り込み・並べ替え';
+    const year = filters.range !== 'period';
+    const shownList = found.slice(0, SHOWN);
+    const onSort = (next) => { filters.sort = next; app.render(); };
+    list.replaceChildren(...(!found.length ? [note('この条件の記録はありません。')]
+      : isWide() ? [entryTable(app, shownList, { sort: filters.sort, year, onSort })] : shownList.map((t) => entryRow(app, t, undefined, { year }))),
+      ...(found.length > SHOWN ? [note(`ほか${found.length - SHOWN}件あります。条件を絞ると表示できます（上の合計はすべての件数です）。`)] : []));
   }
+  const { data } = app.store;
+  const sources = [['', 'すべての口座・カード'], ...L.live(data.accounts).map((a) => [`account:${a.id}`, a.name]), ...L.live(data.cards).map((c) => [`card:${c.id}`, c.name])];
+  const choices = [['sort', '並べ替え', Object.entries(H.SORTS)], ['range', '期間', Object.entries(H.RANGES)], ['kind', '種類', Object.entries(H.KINDS)],
+    ['category', '項目で絞る', [['', 'すべての項目'], ...H.usedCategories(data)]], ['source', '口座・カードで絞る', sources]];
+  const fields = choices.map(([key, label, options]) => {
+    if (!options.some(([value]) => value === filters[key])) filters[key] = H.DEFAULTS[key];
+    const field = selectField(label, options, filters[key]);
+    field.input.value = filters[key];
+    field.input.addEventListener('change', () => { filters[key] = field.input.value; app.render(); });
+    return field.element;
+  });
+  const panelOpen = h('details', { className: 'filters', open: !!app.filtersOpen, ontoggle: (e) => { app.filtersOpen = e.target.open; } }, title,
+    h('div', { className: 'panel' }, fields,
+      h('div', { className: 'actions start' }, button('条件を元に戻す', () => { app.filters = { ...H.DEFAULTS }; app.keyword = ''; app.render(); }, 'outline', { id: 'clear-filters' }))));
   draw();
-  return h('div', { className: 'screen' }, screenHead('history'), periodBar(app), search, totals, h('div', { className: 'panel' }, list));
+  const wide = filters.range === 'all' ? h('p', { className: 'note' }, 'すべての期間の記録を表示しています。') : null;
+  return h('div', { className: 'screen' }, screenHead('history'), wide ?? periodBar(app), search, panelOpen, totals, h('div', { className: 'panel' }, list));
 }
 
 export function settingsView(app) {
@@ -81,6 +115,7 @@ export function settingsView(app) {
       choice('項目の管理', '支出・収入の項目を追加・変更します。使わない項目は非表示にできます。', () => categoryManager(app), { id: 'open-categories' })),
     notifyPanel(app),
     lockPanel(app),
+    isWide() ? panel('キーボードの操作', SHORTCUTS.map(([key, text]) => row(key, text)), note('文字を入れている間と、入力の画面を開いている間は働きません。')) : null,
     devicePanel(app),
     screenHead('sync'),
     syncPanel(app),

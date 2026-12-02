@@ -6,6 +6,8 @@ import { addMonths, today } from './core/date.js';
 import { h, button, panel, note } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { homeView } from './ui/home.js';
+import { WIDE } from './ui/dashboard.js';
+import { startKeys } from './ui/keys.js';
 import { openEditor } from './ui/editor.js';
 import { historyView, settingsView } from './ui/screens.js';
 import { analysisView } from './ui/analysis.js';
@@ -25,7 +27,7 @@ import { installNote } from './ui/device.js';
 import { importBackup } from './ui/backup.js';
 import { offerSetup } from './ui/setup.js';
 
-export const VERSION = '0.16.2';
+export const VERSION = '0.17.0';
 const NAV = [['home', 'ホーム'], ['assets', '資産管理'], ['history', '取引履歴'], ['analysis', '分析・軍議'], ['settings', '設定']];
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -116,6 +118,11 @@ async function start() {
   if (!app.store.failure) persistence.local('features').then((value) => { if (value?.hidden?.length) { app.hidden = value.hidden; app.render(); } }).catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   // ロック中は、ロック画面が前に出る。ホーム画面への追加の案内を出すときは、初期設定の案内は次の回にする
+  if (!app.store.failure) {
+    startKeys(app, openEditor);
+    // 画面の幅が大きな画面との境目をまたいだら、配置を作り直す
+    matchMedia(WIDE).addEventListener('change', () => app.render());
+  }
   if (!app.store.failure && !testing && !installNote(app)) await offerSetup(app);
   if (!app.store.failure) { await startNotify(app); await startSync(app); if (app.notifyPrefs?.enabled) app.render(); }
   if (testing) (await import('../tests/uitest.js')).run(app, { importBackup });

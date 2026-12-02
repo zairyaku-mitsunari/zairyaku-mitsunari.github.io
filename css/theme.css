@@ -1,3 +1,7 @@
+/* series-tokens:begin */
+/* 武将シリーズ共通デザイン規格 tokens.css（自動生成。直接編集しない。元：SamuraiDesign/tokens.json） */
+:root{--sd-gold-frame:#F5C542;--sd-gold-light:#FFE27A;--sd-gold-deep:#7A5413;--sd-gold-text:#FFD84A;--sd-text:#FFFFFF;--sd-text-sub:#CFEEFF;--sd-ink-on-gold:#2B1A00;--sd-page-pad-x:12px;--sd-gap:8px;--sd-hero-aspect-w:390;--sd-hero-aspect-h:170;--sd-hero-radius:0px;--sd-hero-version-font:12px;--sd-hero-portrait-x:14px;--sd-hero-portrait-w:88px;--sd-hero-portrait-h:114px;--sd-hero-portrait-y-min:36px;--sd-hero-portrait-y-max:48px;--sd-hero-kamon-cx:240px;--sd-hero-kamon-cy:38px;--sd-hero-kamon-d:68px;--sd-hero-title-x:112px;--sd-hero-title-w:198px;--sd-hero-title-y:70px;--sd-hero-title-h:54px;--sd-hero-sub-cy:143px;--sd-hero-slogan-gap:8px;--sd-slogan-min-height:40px;--sd-slogan-radius:22px;--sd-slogan-margin-x:12px;--sd-slogan-font:14px;--sd-slogan-weight:800;--sd-slogan-color:#3A2400;--sd-slogan-font-family:"Hiragino Mincho ProN","YuMincho",serif;--sd-menu-height:64px;--sd-menu-gap:8px;--sd-menu-radius:22px;--sd-menu-border:2px;--sd-menu-inner-line:1px;--sd-menu-icon-w:80px;--sd-menu-icon-h:54px;--sd-menu-icon-left:6px;--sd-menu-title-svg-h:32px;--sd-menu-sub-font:12px;--sd-menu-sub-weight:700;--sd-menu-arrow-size:28px;--sd-menu-arrow-right:12px;--sd-menu-sub-family:"Hiragino Mincho ProN","YuMincho",serif;--sd-menu-arrow-weight:900;--sd-menu-arrow-color:#FFE27A;--sd-menu-title-left-ratio:0.27;--sd-nav-height:78px;--sd-nav-radius:20px;--sd-nav-margin-x:8px;--sd-nav-label-font:12px;--sd-nav-label-weight:800;--sd-nav-icon:26px;--sd-nav-border:2px;--sd-nav-label-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;--sd-nav-active-color:#FFD84A;--sd-header-bar-height:48px;--sd-header-bar-radius:999px;--sd-header-bar-kamon:34px;--sd-header-bar-kamon-left:6px;--sd-header-bar-title-svg-h:36px;--sd-header-bar-back-h:34px;--sd-header-bar-back-min-w:58px;--sd-header-bar-back-radius:11px;--sd-header-bar-back-font:14px;--sd-header-bar-border:2px;--sd-header-bar-deco-width-percent:34;--sd-header-bar-deco-opacity:0.7;--sd-header-bar-min-width-percent:62;--sd-card-border:2px;--sd-card-radius:14px;--sd-card-pad:10px;--sd-card-gap:8px;--sd-card-corner-mark:12px;--sd-type-h2-size:18px;--sd-type-h2-weight:900;--sd-type-h2-color:#FFD84A;--sd-type-h3-size:16px;--sd-type-h3-weight:800;--sd-type-h3-color:#FFFFFF;--sd-type-h4-size:14px;--sd-type-h4-weight:700;--sd-type-h4-color:#CFE0FF;--sd-type-body-size:16px;--sd-type-body-weight:500;--sd-type-body-line:1.65;--sd-type-note-size:13px;--sd-type-note-weight:500;--sd-type-note-color:#CFEEFF;--sd-type-amount-xl-size:38px;--sd-type-amount-xl-weight:900;--sd-type-amount-l-size:24px;--sd-type-amount-l-weight:900;--sd-type-amount-m-size:18px;--sd-type-amount-m-weight:800;--sd-type-amount-s-size:14px;--sd-type-amount-s-weight:800;--sd-type-unit-ratio:0.5;--sd-type-family-ui:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;--sd-type-min-size:11px;--sd-tab-height:40px;--sd-tab-radius:12px;--sd-tab-border:2px;--sd-tab-font:15px;--sd-tab-weight:800;--sd-tab-gap:6px;--sd-button-min-height:44px;--sd-button-radius-primary:999px;--sd-button-radius-outline:12px;--sd-button-border:1.2px;--sd-button-primary-font:16px;--sd-button-primary-weight:800;--sd-button-small-height:38px;--sd-button-primary-fill:linear-gradient(180deg,#fff6c9,#f6d56a 55%,#e9b936);--sd-table-font:13px;--sd-table-th-weight:800;--sd-table-pad-y:8px;--sd-table-pad-x:4px;--sd-table-line:rgba(255,255,255,.28);--sd-table-th-color:#FFD84A;--sd-chart-line-w:2.5px;--sd-chart-goal-w:2.5px;--sd-chart-label-font:11px;--sd-field-height:44px;--sd-field-radius:10px;--sd-field-border:1px;--sd-field-line:rgba(245,197,66,.75);--sd-field-font:16px;--sd-field-pad-x:10px;--sd-field-label-font:14px;--sd-field-label-weight:700;--sd-texture-angle:165deg;--sd-texture-card-shadow:0 0 0 1px #7A5413, inset 0 0 0 2px rgba(2,14,24,.78), inset 0 0 0 3px rgba(255,228,150,.45), 0 4px 10px rgba(0,0,0,.38);--sd-texture-wave-w:112px;--sd-texture-wave-h:64px;}
+/* series-tokens:end */
 /* 財略三成の正式デザイン（翡翠・水色・黄金）。基準は Assets/Design/jade_reference.png。
    背景・金の枠・ボタン・入力欄・文字・パネル・見出しは、すべてここの共通部品で決める。新しい画面もこれを使う。 */
 :root {
@@ -126,3 +130,117 @@ dialog.sheet.lock > .note { margin-top:14px; padding:10px 12px; border-radius:12
   dialog.sheet { border-radius:20px; }
 }
 @media print { body::before, body::after, .screen-head { display:none !important; } }
+
+/* ===== 武将シリーズ共通規格の適用（~/SamuraiDesign。寸法は --sd-*、色は三成の翡翠・深緑・金）。
+   この下に数値を直接足さない。変えるときは共通規格を直して scripts/apply_series_tokens.py を実行する。 ===== */
+:root { --series-bg:#063844; --series-panel:#0a4955; --series-deep:#042a35;
+  --series-menu:linear-gradient(90deg,#0a4d58,#063844 30%,#042a35 70%,#0a4955); }
+html { background:var(--series-deep); }
+body::before { background:url(../theme/clouds.svg) repeat, linear-gradient(#0a4a55,var(--series-bg) 45%,var(--series-deep)); }
+main.route-home { background:none; }
+h2, h3 { font-family:var(--sd-type-family-ui); }
+h2 { font-size:var(--sd-type-h2-size); font-weight:var(--sd-type-h2-weight); color:var(--sd-type-h2-color); }
+h3 { font-size:var(--sd-type-h3-size); font-weight:var(--sd-type-h3-weight); color:var(--sd-type-h3-color); }
+h4 { font-size:var(--sd-type-h4-size); font-weight:var(--sd-type-h4-weight); color:var(--sd-type-h4-color); }
+.screen { gap:var(--sd-card-gap); padding-left:var(--sd-page-pad-x); padding-right:var(--sd-page-pad-x); }
+.stack, .cards { gap:var(--sd-card-gap); }
+
+/* カード：金縁・角丸・余白・隅の飾り */
+.panel, .summary { border:var(--sd-card-border) solid var(--sd-gold-frame); border-radius:var(--sd-card-radius); }
+.panel { padding:var(--sd-card-pad); }
+.panel::before, .panel::after { width:var(--sd-card-corner-mark); height:var(--sd-card-corner-mark); }
+.panel p, .panel .message, dialog.sheet .message { line-height:var(--sd-type-body-line); }
+.note.message, .message { font-size:var(--sd-type-body-size); }
+.note { font-size:var(--sd-type-note-size); font-weight:var(--sd-type-note-weight); color:var(--sd-type-note-color); }
+
+/* 金額・数値 */
+.row .value { font-size:var(--sd-type-amount-s-size); font-weight:var(--sd-type-amount-s-weight); }
+.row.large .value, .metric-value { font-size:var(--sd-type-amount-l-size); font-weight:var(--sd-type-amount-l-weight); }
+.money { font-weight:var(--sd-type-amount-s-weight); }
+
+/* タブとボタン */
+.tabs { gap:var(--sd-tab-gap); }
+.tabs button.gold, .tabs button.outline, .tabs.five button, .tabs.four button { min-height:var(--sd-tab-height); border-radius:var(--sd-tab-radius); border:var(--sd-tab-border) solid var(--sd-gold-frame); font-size:min(var(--sd-tab-font), 3.8vw); font-weight:var(--sd-tab-weight); padding:0 1px; }
+button.gold { min-height:var(--sd-button-min-height); border-radius:var(--sd-button-radius-primary); }
+button.outline, button.danger, button.select { min-height:var(--sd-button-min-height); border-radius:var(--sd-button-radius-outline); border-width:var(--sd-button-border); }
+button.small, button.small.gold { min-height:38px; }
+/* 5つ並ぶタブは、4文字が枠に触れない大きさにする */
+.tabs.five button { font-size:min(14px, 3.5vw); letter-spacing:-.2px; }
+/* 一覧の上の選ぶ欄の見出しは、途中で折り返さない */
+.actions .field > span { flex:none; white-space:nowrap; }
+/* 閉じる（戻る）ボタン */
+.sheet-close button { min-height:var(--sd-header-bar-back-h); height:var(--sd-header-bar-back-h); min-width:var(--sd-header-bar-back-min-w); border-radius:var(--sd-header-bar-back-radius); font-size:var(--sd-header-bar-back-font); }
+
+/* 表とグラフ */
+.table-wrap table { font-size:var(--sd-table-font); }
+.table-wrap th { font-weight:var(--sd-table-th-weight); }
+.table-wrap th, .table-wrap td { padding:var(--sd-table-pad-y) var(--sd-table-pad-x); border-bottom-color:var(--sd-table-line); }
+.chart .series { stroke-width:var(--sd-chart-line-w); }
+.chart .tick { font-size:var(--sd-chart-label-font); }
+
+/* 内部画面の見出し：中央の丸い金枠に家紋と題字。左に桜、右に画面ごとの絵を飾りとして残す。添え書きは読み上げ用に残す */
+.screen-head, .screen-head[data-strong] { aspect-ratio:auto; display:flex; justify-content:center; align-items:center; height:var(--sd-header-bar-height); overflow:visible; border:0; border-radius:0; background:none; box-shadow:none; }
+.screen-head .head-art { inset:auto; right:-4px; top:-6px; width:calc(var(--sd-header-bar-deco-width-percent) * 1%); height:calc(100% + 12px); object-fit:cover; object-position:100% 68%; opacity:var(--sd-header-bar-deco-opacity); -webkit-mask-image:radial-gradient(ellipse 62% 52% at 62% 50%,#000 45%,transparent 100%); mask-image:radial-gradient(ellipse 62% 52% at 62% 50%,#000 45%,transparent 100%); }
+.screen-head .head-sakura { position:absolute; left:-6px; top:-8px; width:84px; height:auto; opacity:.95; pointer-events:none; }
+.screen-head .head-pill { position:relative; display:flex; justify-content:center; align-items:center; gap:8px; height:100%; min-width:calc(var(--sd-header-bar-min-width-percent) * 1%); max-width:100%; padding:0 18px 0 var(--sd-header-bar-kamon-left); border:var(--sd-header-bar-border) solid var(--sd-gold-frame); border-radius:var(--sd-header-bar-radius); background:linear-gradient(var(--sd-texture-angle),var(--series-panel),var(--series-bg) 55%,var(--series-deep)); box-shadow:var(--sd-texture-card-shadow); }
+.screen-head .kamon { position:relative; flex:none; width:var(--sd-header-bar-kamon); height:var(--sd-header-bar-kamon); }
+.screen-head .head-pill h1, .screen-head[data-strong] .head-pill h1 { position:relative; left:auto; right:auto; top:auto; flex:0 1 auto; min-width:0; height:var(--sd-header-bar-title-svg-h); margin:0; }
+.screen-head h1 img, .screen-head[data-strong] h1 img { width:auto; height:100%; max-width:100%; object-fit:contain; filter:drop-shadow(0 2px 3px rgba(0,16,22,.6)); }
+.screen-head p, .screen-head[data-strong] p { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; margin:0; }
+
+/* 入力欄・項目名・登録ボタン・集計表（共通規格 0.3） */
+input:not([type=checkbox]):not([type=radio]):not([type=range]), select:not(.scope), textarea { border:var(--sd-field-border) solid var(--sd-field-line); border-radius:var(--sd-field-radius); }
+input:not([type=checkbox]):not([type=radio]):not([type=range]), select:not(.scope) { min-height:var(--sd-field-height); }
+input, select, textarea { font-size:var(--sd-field-font); }
+.field > span { font-size:var(--sd-field-label-font); font-weight:var(--sd-field-label-weight); text-wrap:balance; }
+button.gold:not(.small) { background:var(--sd-button-primary-fill); color:var(--sd-ink-on-gold); font-size:var(--sd-button-primary-font); font-weight:var(--sd-button-primary-weight); }
+.table-wrap th { color:var(--sd-table-th-color); }
+
+/* 選ぶ欄：Safari は端末の見た目のままだと高さと角丸の指定を受け付けないため、見た目を指定する */
+select:not(.scope) { -webkit-appearance:none; appearance:none; padding-right:30px; background-repeat:no-repeat; background-position:right 10px center; background-size:12px 8px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ffe27a' stroke-width='2'/%3E%3C/svg%3E"); }
+/* 空の日付欄：Mac の Safari は今日の日付を薄く出し、入力済みに見えるため「未入力」と示す（入力中は端末の表示） */
+input[type=date][data-empty]:not(:focus) { background-repeat:no-repeat; background-position:left var(--sd-field-pad-x) center; background-size:56px 20px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='20'%3E%3Ctext x='0' y='15' font-family='-apple-system,Hiragino Sans,sans-serif' font-size='16' fill='%2393b9bf'%3E%E6%9C%AA%E5%85%A5%E5%8A%9B%3C/text%3E%3C/svg%3E"); }
+input[type=date][data-empty]:not(:focus)::-webkit-datetime-edit { opacity:0; }
+
+/* 大きな画面の表と棒 */
+.dash-bar .track span { background:var(--sd-gold-frame); }
+.entry-table tr.entry:hover td, .entry-table tr.entry:focus-visible td { background:rgba(255,226,122,.12); }
+
+/* 取引履歴の絞り込み */
+.filters > summary { font-weight:700; font-size:var(--sd-type-h4-size); }
+.filters .panel { margin-top:6px; }
+
+/* 質感と背景（共通の作り方、色は三成） */
+.panel, .summary, .home .summary { background:linear-gradient(var(--sd-texture-angle),var(--series-panel),var(--series-bg) 55%,var(--series-deep)); box-shadow:var(--sd-texture-card-shadow); }
+body::after { height:var(--sd-texture-wave-h); background-size:var(--sd-texture-wave-w) var(--sd-texture-wave-h); }
+
+/* ホームと下部メニュー（iPhoneの幅。Macの広い画面は、これまでの配置のまま） */
+.hero { border-radius:var(--sd-hero-radius); border-bottom:0; }
+.slogan { font-weight:var(--sd-slogan-weight); color:var(--sd-slogan-color); font-family:var(--sd-slogan-font-family); }
+.home .summary { background:linear-gradient(160deg,var(--series-panel),var(--series-bg) 55%,var(--series-deep)); }
+.home .summary .figure strong, .home .wealth strong { font-family:var(--sd-type-family-ui); font-weight:var(--sd-type-amount-m-weight); }
+.menu, .home .menu { border:var(--sd-menu-border) solid var(--sd-gold-frame); border-radius:var(--sd-menu-radius); background:var(--series-menu); box-shadow:0 0 0 1px var(--sd-gold-deep), inset 0 0 0 var(--sd-menu-inner-line) rgba(2,20,26,.9), 0 4px 10px rgba(0,18,24,.45); }
+.menu::before, .home .menu::before { display:none; }
+.menu-sub { font-family:var(--sd-menu-sub-family); font-weight:var(--sd-menu-sub-weight); }
+.chevron { color:var(--sd-menu-arrow-color); font-weight:var(--sd-menu-arrow-weight); }
+.bottombar { border:var(--sd-nav-border) solid var(--sd-gold-frame); border-radius:var(--sd-nav-radius); }
+.bottombar button.active { color:var(--sd-nav-active-color); }
+
+@media (max-width:959px) {
+  .home-side { padding:var(--sd-gap) 0 0; gap:var(--sd-gap); }
+  .slogan { margin:0 var(--sd-slogan-margin-x); min-height:var(--sd-slogan-min-height); border-radius:var(--sd-slogan-radius); font-size:min(var(--sd-slogan-font), 3.6vw); }
+  .home .summary { margin:0 var(--sd-page-pad-x); }
+  .menus { gap:var(--sd-menu-gap); padding:var(--sd-gap) var(--sd-page-pad-x); }
+  .menu { height:var(--sd-menu-height); aspect-ratio:auto !important; }
+  .menu .art-left { left:var(--sd-menu-icon-left) !important; top:calc((100% - var(--sd-menu-icon-h)) / 2) !important; width:var(--sd-menu-icon-w) !important; height:var(--sd-menu-icon-h) !important; object-fit:cover; }
+  .menu .art-right { top:0 !important; left:auto !important; right:0; width:34% !important; height:100% !important; object-fit:cover; }
+  .menu .art-title { left:calc(var(--sd-menu-title-left-ratio) * 100%) !important; top:4px !important; width:auto !important; max-width:62%; height:var(--sd-menu-title-svg-h) !important; object-fit:contain; object-position:left center; }
+  .menu-sub { left:calc(var(--sd-menu-title-left-ratio) * 100%); bottom:6px; max-width:62%; font-size:min(var(--sd-menu-sub-font), 3.1vw); }
+  .chevron { right:var(--sd-menu-arrow-right); font-size:var(--sd-menu-arrow-size); }
+  .bottombar { left:var(--sd-nav-margin-x); right:var(--sd-nav-margin-x); height:var(--sd-nav-height); padding:0; align-items:center; }
+  .bottombar button:not(.side-only) { font-family:var(--sd-nav-label-family); font-size:var(--sd-nav-label-font); font-weight:var(--sd-nav-label-weight); }
+  .bottombar .icon { width:var(--sd-nav-icon); height:var(--sd-nav-icon); }
+}
+@media print { .screen-head .kamon { display:none; } }

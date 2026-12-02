@@ -1,6 +1,8 @@
 // 項目の選択と作成（入力画面を離れずに）
-import { h, button, sheet, note } from './dom.js';
+import { h, button, sheet, note, swatch } from './dom.js';
+import { colorOf } from '../core/category-color.js';
 import * as L from '../core/ledger.js';
+import { today, addDays } from '../core/date.js';
 
 export function categoryPicker(app, kind, selected, choose, suggestedName = '') {
   sheet(`${L.kindTitle[kind]}項目を選ぶ`, (close) => {
@@ -17,7 +19,7 @@ export function categoryPicker(app, kind, selected, choose, suggestedName = '') 
     function section(title, items) {
       if (!items.length) return null;
       return h('div', {}, h('h3', {}, title), h('div', { className: 'chips' }, items.map((c) => h('div', { className: `chip ${c.id === selected ? 'selected' : ''}` },
-        button(c.name, () => pick(c.id), 'chip-name'),
+        button([swatch(colorOf(app.store.data, c.id)), c.name], () => pick(c.id), 'chip-name'),
         button(c.isFavorite ? '★' : '☆', async () => { await app.perform(() => app.store.setFavorite(c.id, !c.isFavorite)); draw(); }, 'star',
           { 'aria-label': `${c.name}をお気に入り${c.isFavorite ? 'から外す' : 'に追加'}` })))));
     }
@@ -27,9 +29,13 @@ export function categoryPicker(app, kind, selected, choose, suggestedName = '') 
       const all = L.selectable(data, kind);
       const recent = [...new Set(L.live(data.transactions).filter((t) => t.kind === kind).sort((a, b) => b.createdAt - a.createdAt).map((t) => t.categoryID))]
         .slice(0, 6).map((id) => all.find((c) => c.id === id)).filter(Boolean);
+      const since = addDays(today(), -180);
+      const counts = new Map();
+      for (const t of L.live(data.transactions)) if (t.kind === kind && t.day >= since) counts.set(t.categoryID, (counts.get(t.categoryID) ?? 0) + 1);
+      const frequent = [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => all.find((c) => c.id === id)).filter(Boolean);
       const found = all.filter((c) => L.categoryPath(data, c.id).includes(word));
       list.replaceChildren(...(word ? [found.length ? section('検索結果', found) : note('一致する項目はありません。下のボタンから作れます。')]
-        : [section('お気に入り', all.filter((c) => c.isFavorite)), section('最近使った項目', recent),
+        : [section('お気に入り', all.filter((c) => c.isFavorite)), section('よく使う項目', frequent), section('最近使った項目', recent),
           ...L.groups(data, kind).map((g) => section(g.name, L.items(data, kind, g.id))),
           section(L.groups(data, kind).length ? '大項目なし' : 'すべての項目', L.items(data, kind, null))]).filter(Boolean));
       // 検索していないときは、読み取った商品名を新しい項目の名前として提案する

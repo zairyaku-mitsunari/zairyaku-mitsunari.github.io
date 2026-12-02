@@ -20,12 +20,24 @@ export const row = (label, value, className = '') => h('div', { className: `row 
 export const button = (text, onClick, className = 'outline', props = {}) => h('button', { type: 'button', className, onclick: onClick, ...props }, text);
 export const note = (text, className = 'note') => h('p', { className }, text);
 
-/** 画面の見出し（正式デザイン）：風景の絵に、黄金の筆文字の題字と添え書き */
+/** 日付の入力欄。空のときは印（data-empty）を付け、画面で「未入力」と示す */
+export function dateInput(props = {}) {
+  const input = h('input', { type: 'date', ...props });
+  const mark = () => input.toggleAttribute('data-empty', !input.value);
+  for (const name of ['input', 'change', 'blur']) input.addEventListener(name, mark);
+  mark();
+  return input;
+}
+
+/** 画面の見出し（武将シリーズ共通）：中央の丸い金枠に、家紋と黄金の筆文字の題字。左に桜、右に画面ごとの絵。添え書きは読み上げ用 */
 export function screenHead(id) {
   const [title, subtitle, strong] = HEADS[id];
   return h('header', { className: 'screen-head', 'data-head': id, 'data-strong': strong ? 'true' : null },
     h('img', { className: 'head-art', src: `theme/head_${id}.svg`, alt: '', draggable: false }),
-    h('h1', {}, h('img', { src: `theme/title_${id}.svg`, alt: title, draggable: false })),
+    h('img', { className: 'head-sakura', src: 'theme/sakura.svg', alt: '', draggable: false }),
+    h('div', { className: 'head-pill' },
+      h('img', { className: 'kamon', src: 'assets/kamon.png', alt: '', draggable: false }),
+      h('h1', {}, h('img', { src: `theme/title_${id}.svg`, alt: title, draggable: false }))),
     h('p', {}, subtitle));
 }
 
@@ -63,3 +75,6 @@ export async function saveFile(content, name, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   return true;
 }
+
+/** 項目の色の目印（名前が正。色は補助）。color は CSS の色か null */
+export const swatch = (color) => h('i', { className: 'swatch', style: color ? { background: color } : null, 'aria-hidden': 'true' });

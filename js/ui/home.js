@@ -2,6 +2,7 @@
 // area は題字を切り出した範囲（make_design.swift と同じ）。drop は金の縁に文字が触れないように下げる量。
 import { h, button } from './dom.js';
 import { icon } from './icons.js';
+import { dashboard, isWide } from './dashboard.js';
 import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import { yen, signed } from '../core/money.js';
@@ -74,5 +75,7 @@ export function homeView(app) {
           h('button', { type: 'button', className: 'wealth-item', onclick: () => app.go('assets', 'cards') },
             icon('calendar'),
             h('span', {}, h('span', { className: 'small' }, next?.isEstimate ? '次回引落し（予定）' : '次回引落し'), h('strong', {}, withdrawal)))))),
-    h('nav', { className: 'menus', 'aria-label': 'メニュー' }, MENUS.map((menu) => menuButton(menu, (id) => app.openMenu(id)))));
+    h('nav', { className: 'menus', 'aria-label': 'メニュー' }, MENUS.map((menu) => menuButton(menu, (id) => app.openMenu(id)))),
+    // 大きな画面だけ、ホームの下に一覧を足す
+    isWide() ? dashboard(app) : null);
 }

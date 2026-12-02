@@ -1,6 +1,9 @@
 // 分析・軍議の画面（収支分析／財務軍議／見直し／相談）
-import { h, button, panel, row, note, screenHead } from './dom.js';
-import { dateField } from './form.js';
+import { reportsSheet } from './reports.js';
+import { h, button, panel, row, note, screenHead, swatch } from './dom.js';
+import { colorOf } from '../core/category-color.js';
+import { dateField, selectField } from './form.js';
+import * as H from '../core/history.js';
 import { periodBar } from './screens.js';
 import { meter } from './goals.js';
 import { councilView, adviceView, consultView } from './insight.js';
@@ -73,33 +76,51 @@ function reportView(app) {
     : h('div', { className: 'panel periodbar' }, button('‹', () => app.shiftMonth(-12), 'step', { 'aria-label': '前の年' }), h('strong', {}, selected.label), button('›', () => app.shiftMonth(12), 'step', { 'aria-label': '次の年' }), app.scopeSelect())];
   if (!selected) return h('div', { className: 'stack' }, head, note('開始日と終了日を正しく指定してください。', 'note warn'));
   const { range, previous } = selected;
-  const sum = L.summary(data, range, app.scope);
-  const before = L.summary(data, previous, app.scope);
-  const totals = L.expenseByCategory(data, range, app.scope).filter((x) => x.amount > 0);
+  const flt = (app.analysisFilter ??= { category: '', source: '' });
+  const sources = [['', 'すべての口座・カード'], ...L.live(data.accounts).map((a) => [`account:${a.id}`, a.name]), ...L.live(data.cards).map((c) => [`card:${c.id}`, c.name])];
+  const choices = [['category', '項目で絞る', [['', 'すべての項目'], ...H.usedCategories(data)]], ['source', '口座・カードで絞る', sources]];
+  const fields = choices.map(([key, label, options]) => {
+    if (!options.some(([value]) => value === flt[key])) flt[key] = '';
+    const field = selectField(label, options, flt[key]);
+    field.input.value = flt[key];
+    field.input.addEventListener('change', () => { flt[key] = field.input.value; app.render(); });
+    return field.element;
+  });
+  const filtering = !!(flt.category || flt.source);
+  const filterPanel = h('details', { className: 'filters no-print', id: 'analysis-filters', open: filtering || !!app.analysisFiltersOpen, ontoggle: (e) => { app.analysisFiltersOpen = e.target.open; } },
+    h('summary', {}, filtering ? '絞り込み中（項目・口座・カード）' : '項目・口座・カードで絞り込む'),
+    h('div', { className: 'stack' }, fields, h('div', { className: 'actions start' }, button('条件を元に戻す', () => { app.analysisFilter = { category: '', source: '' }; app.render(); }, 'outline', { id: 'clear-analysis-filters' }))));
+  const view = H.viewData(data, flt); // 以降の集計は、絞った記録だけ（絞らなければ全記録）
+  const sum = L.summary(view, range, app.scope);
+  const before = L.summary(view, previous, app.scope);
+  const totals = L.expenseByCategory(view, range, app.scope).filter((x) => x.amount > 0);
   const max = totals[0]?.amount ?? 1;
   const whole = totals.reduce((s, x) => s + x.amount, 0);
   const business = app.scope === 'business';
   const [inName, outName, netName] = business ? ['売上', '経費', '利益'] : ['収入', '支出', '収支'];
   // 固定費・変動費（記録の指定がなければ項目の初期値）
   const nature = { fixed: 0, variable: 0, unknown: 0 };
-  for (const t of L.inPeriod(data, range, app.scope)) {
+  for (const t of L.inPeriod(view, range, app.scope)) {
     if (t.kind !== 'expense' && t.kind !== 'refund') continue;
     nature[t.costNature ?? L.find(data.categories, t.categoryID)?.costNature ?? 'unknown'] += t.kind === 'refund' ? -t.amount : t.amount;
   }
-  const series = trends(data, today(), app.scope);
-  const cards = L.live(data.cards).map((c) => [c.name, L.cardUsage(data, range, app.scope, c.id)]).filter(([, v]) => v);
+  const series = trends(view, today(), app.scope);
+  const cards = L.live(data.cards).map((c) => [c.name, L.cardUsage(view, range, app.scope, c.id)]).filter(([, v]) => v);
   // 前の期間に記録がないときは、差を出さない
-  const hasBefore = L.inPeriod(data, previous, app.scope).some((t) => ['income', 'expense', 'refund'].includes(t.kind));
-  const recorded = new Set(L.inPeriod(data, range, app.scope).map((t) => (t.kind === 'refund' ? 'expense' : t.kind)));
+  const hasBefore = L.inPeriod(view, previous, app.scope).some((t) => ['income', 'expense', 'refund'].includes(t.kind));
+  const recorded = new Set(L.inPeriod(view, range, app.scope).map((t) => (t.kind === 'refund' ? 'expense' : t.kind)));
   const compare = (label, now, old, className, kind) => [row(label, recorded.has(kind) ? yen(now) : '記録なし', className), hasBefore && recorded.has(kind) ? h('p', { className: 'diff' }, `前の期間との差 ${signed(now - old)}`) : null];
   return h('div', { className: 'stack' }, head,
+    filterPanel,
+    filtering ? note('絞り込み中です。下の金額・割合・推移は、選んだ条件の記録だけの集計です（全体の収支ではありません）。支出の変化と不明金は、絞らないときだけ表示します。', 'note warn') : null,
+    h('div', { className: 'actions start no-print' }, button('報告書を作る（印刷・PDF）', () => reportsSheet(app), 'outline', { id: 'open-reports' })),
     panel(netName, compare(inName, sum.income, before.income, 'income', 'income'), compare(outName, sum.expense, before.expense, 'expense', 'expense'), row(netName, recorded.has('income') || recorded.has('expense') ? yen(sum.net) : '記録なし', 'large net'),
       note(`${jpRange(range.start, range.end)}に記録した実績です。${hasBefore ? `前の期間は ${jpRange(previous.start, previous.end)}。` : '前の期間の記録はありません。'}`)),
-    app.span === 'month' ? changePanel(app) : null,
-    unknownPanel(app, range),
+    app.span === 'month' && !filtering ? changePanel(app) : null,
+    filtering ? null : unknownPanel(app, range),
     panel(`項目別の${outName}`, totals.length ? totals.map((x) => {
       const share = `${(Math.round((x.amount * 1000) / whole) / 10).toFixed(1)}%`;
-      return h('div', { className: 'bar' }, h('div', { className: 'row' }, h('span', {}, L.categoryName(data, x.categoryID)), h('span', {}, `${yen(x.amount)}　${share}`)),
+      return h('div', { className: 'bar' }, h('div', { className: 'row' }, h('span', {}, swatch(colorOf(data, x.categoryID)), L.categoryName(data, x.categoryID)), h('span', {}, `${yen(x.amount)}　${share}`)),
         meter((x.amount / max) * 100, false, `${L.categoryName(data, x.categoryID)} ${share}`));
     }) : note(`この期間の${outName}はまだありません。`)),
     whole ? panel('固定費と変動費', row('固定費', yen(nature.fixed)), row('変動費', yen(nature.variable)), nature.unknown ? row('区分が未設定', yen(nature.unknown)) : null) : null,
