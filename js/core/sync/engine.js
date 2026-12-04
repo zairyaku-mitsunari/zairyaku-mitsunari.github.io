@@ -1,7 +1,7 @@
 // 同期の手順。通信の結果で端末の記録を消さない。成功していないのに「成功」としない。
 import { parseLedger } from '../store.js';
 import { seal, open, context, deriveKeys } from './crypto.js';
-import { mergeSync, indexOf, sameData, reviewItems, revertTo, shrink, liveCounts } from './merge3.js';
+import { mergeSync, indexOf, sameData, reviewItems, revertTo, shrink, liveCounts, stable } from './merge3.js';
 import { protect } from '../guard.js';
 
 export const MESSAGES = {
@@ -82,12 +82,18 @@ export class SyncEngine {
     return this.running;
   }
 
-  async run({ allowShrink = false } = {}) {
+  async run({ allowShrink = false, quick = false } = {}) {
     const session = this.session;
     try {
       let state = await this.state();
       if (Math.abs(state.time - this.now()) > CLOCK_LIMIT) throw new SyncError('clock');
       if (state.version < session.version) throw new SyncError('rollback');
+      // 置き場の版が前回と同じで、この端末の記録も前回のままなら、確認だけで終える（通信を減らす）
+      if (quick && session.base && state.version === session.version && !session.lastError && stable(indexOf(this.store.data)) === stable(session.base)) {
+        await this.save({ lastSyncAt: this.now(), lastError: null });
+        return { status: 'ok', version: state.version, added: 0, updated: 0, conflicts: 0, unchanged: true };
+      }
+      let again = 0; // 同期の最中に利用者が記録を変えたとき、取りこぼさず続けて合わせる
       for (let attempt = 0; attempt < 4; attempt++) {
         const remote = state.version > 0 ? await this.download(state.version) : null;
         if (remote && !allowShrink) {
@@ -124,6 +130,7 @@ export class SyncEngine {
         const used = [...new Set(upload.receipts.flatMap((r) => r.files))];
         for (const name of (this.session.files ?? []).filter((n) => !used.includes(n))) await this.request('DELETE', `/v1/files/${name}`);
         await this.save({ version, base: indexOf(upload), counts: liveCounts(upload), files: used, lastSyncAt: this.now(), lastError: null });
+        if (this.store.data !== applied && again < 3) { again += 1; attempt -= 1; state = await this.state(); continue; }
         return { status: 'ok', version, added: merged.added, updated: merged.updated, conflicts: merged.conflicts.length };
       }
       throw new SyncError('busy');

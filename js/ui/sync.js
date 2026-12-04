@@ -11,7 +11,7 @@ let engine = null;
 let timer = null;
 let lastStart = 0;
 const dayCount = { day: '', n: 0 };
-export const DELAY = { afterChange: 5000, minimum: 20000, dailyLimit: 300 };
+export const DELAY = { afterChange: 5000, minimum: 20000, dailyLimit: 2000, poll: 60000, retry: 30000 };
 
 const saver = (app) => (session) => app.store.persistence.setLocal('sync', session);
 const make = (app, session) => new SyncEngine({ store: app.store, send: app.syncSend, session, saveSession: saver(app) });
@@ -44,6 +44,10 @@ export async function startSync(app) {
     app.syncWatching = true;
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(app, 500); });
     window.addEventListener('online', () => schedule(app, 500));
+    window.addEventListener('focus', () => schedule(app, 500)); // Macのアプリで、ほかのウィンドウから戻ったとき
+    window.addEventListener('pageshow', () => schedule(app, 500));
+    // 画面を開いている間は、手を触れなくても相手の変更を取り込む（版の確認だけの軽い通信）
+    setInterval(() => { if (engine && document.visibilityState === 'visible' && navigator.onLine !== false && Date.now() - lastStart >= DELAY.poll - 1000) syncNow(app, { automatic: true }); }, DELAY.poll);
   }
   schedule(app, 500);
 }
@@ -62,7 +66,9 @@ export async function syncNow(app, { automatic = false, allowShrink = false } = 
   dayCount.n += 1;
   lastStart = Date.now();
   const before = app.store.data;
-  const result = await engine.sync({ allowShrink });
+  const result = await engine.sync({ allowShrink, quick: automatic });
+  // 通信できなかったときは、少し後にもう一度試す（オフラインから戻ったときも、ここと「online」の合図で取り込む）
+  if (result?.status === 'error' && result.code === 'network') schedule(app, DELAY.retry);
   // 取り込みで内容が変わったら、入力中でなければ画面を描き直す
   if (app.store.data !== before && !document.querySelector('dialog.sheet')) app.render();
   else if (app.route === 'settings' && !document.querySelector('dialog.sheet')) app.render();

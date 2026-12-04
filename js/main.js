@@ -27,7 +27,7 @@ import { installNote } from './ui/device.js';
 import { importBackup } from './ui/backup.js';
 import { offerSetup } from './ui/setup.js';
 
-export const VERSION = '0.17.0';
+export const VERSION = '0.17.1';
 const NAV = [['home', 'ホーム'], ['assets', '資産管理'], ['history', '取引履歴'], ['analysis', '分析・軍議'], ['settings', '設定']];
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
