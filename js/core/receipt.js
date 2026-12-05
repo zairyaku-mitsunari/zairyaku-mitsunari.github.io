@@ -116,13 +116,35 @@ const CHANGE = /^.{0,2}?(お釣|おつり|釣銭|つり銭)|^釣り?[:：]?[¥\d
 const VOUCHER = /商品券|ギフトカード|ギフト券|金券|お食事券/;
 const SKIP = ['お釣', '釣銭', 'つり銭', 'お預', '預り', '預かり', 'ポイント残', '獲得', '付与', '点数', '対象', 'TEL', '電話', '登録番号', '担当', '責任者', '会員番号', '承認番号', '伝票', '残高', 'No.', '番号'];
 // 電話番号・会員番号など、金額ではない案内の行。値引きにも、合計より後の行の始まりにもしない。
-const INFO = ['TEL', '電話', '登録番号', '承認番号', '伝票', '会員番号', '会員No', 'カード番号', 'No.', '担当', '責任者', '人数', '〒'];
+const INFO = ['TEL', '電話', '登録番号', '承認番号', '伝票', '会員番号', '会員No', 'カード番号', 'No.', '担当', '責任者', '人数', '〒',
+  '端末', '店番', '店舗番号', 'レシートno', 'レシート番号', 'お客様番号', '取引番号', '責no', '責番', '取扱者', '係員', '会計番号', '注文番号', '整理番号'];
 /** テーブル番号の行（飲食店のレシート）。家具の「テーブル ¥3,980」は商品。「人数」だけでは宿泊や映画もあるので判断しない */
 const SEATED = /^(テーブル|卓)(番号|No\.?)?[:：#]?(\d{1,2}(番|人数|名|$)|\d{3}(番|人数|名))/;
+/** 「店舗No 0789」「管理No 000123」のような番号の行（金額の印がないもの）。商品名に番号が付く「アルバム No.3  ¥500」は金額の印があるので含めない */
+const isNumberLabel = (line) => !/[¥円]/.test(line) && /(?:^|[^A-Za-z])(?:No|NO|no|№)\.?\s*[:：#]?\s*\d+\s*$/.test(line.trim());
 const isSeating = (line) => !/[¥円]/.test(line) && SEATED.test(line.replace(/ /g, ''));
 /** 金額の行ではないと形で分かるもの：電話番号、登録番号、バーコードの数字、伏せ字のカード番号 */
 const isCode = (line) => /(?<!\d)0\d{1,3}-\d{2,4}-\d{3,4}(?!\d)/.test(line) || /(?<![A-Za-z])T\d{13}(?!\d)/.test(line)
   || /^(?:JAN)?[\d ]{8,}$/i.test(line) || /^JAN/i.test(line) || /[*＊●•]{4}/.test(line);
+/** 店舗名ではない行：飾り・案内・住所・ロゴ・領収書の見出しなど */
+const NOT_STORE = /ありがとう|いらっしゃい|ご来店|ご利用|お買い?上げ(いただ|頂)|毎度|またお越し|お待ち|営業時間|定休|ポイント|会員|キャンペーン|セール|sale|thank|welcome|http|www\.|@|領収|レシート|明細|控え?$|インボイス|適格|登録番号|番号|TEL|電話|〒|再発行|お客様|担当|責任者|(?<!ク)レジ|No\.?\s*\d|[都道府県].{0,8}[市区町村郡].*\d|\d+-\d+-\d+/i;
+const STORE_WORD = /店|ストア|マート|スーパー|ドラッグ|薬局|薬品|食堂|カフェ|珈琲|コーヒー|ホテル|市場|商店|センター|ステーション|SS|スタンド|[屋堂館亭軒処]|本舗|サービス|クリニック|書房|書店|レストラン|ベーカリー|ファミリー|マーケット/;
+const SYMBOLS = /^[\s*＊★☆◆◇■□●○▲△▽▼◎※=＝\-ー~〜_＿・.。、,:：|｜/／<>＜＞「」『』【】()（）[\]]+|[\s*＊★☆◆◇■□●○▲△▽▼◎※=＝\-~〜_＿・.。、,:：|｜/／<>＜＞「」『』【】]+$/g;
+/** 見出しの数行から店舗名を選ぶ。飾り・案内・ロゴを除き、店を表す言葉のある行を優先する */
+function pickStore(lines, today) {
+  const head = [];
+  for (let i = 0; i < Math.min(lines.length, 7); i++) {
+    const line = lines[i];
+    if (findDay(line, today) || /¥|\d\s*円/.test(line)) break; // 日付か金額の印が出たら、見出しは終わり（商品の行を見出しと間違えない）
+    head.push({ index: i, text: line.replace(SYMBOLS, '').trim(), raw: line });
+  }
+  const plain = head.filter((c) => c.text.length >= 2 && !amounts(c.raw).length && !isCode(c.raw) && !NOT_STORE.test(c.text) && /[\u3040-\u30ff\u3400-\u9fffA-Za-z]/.test(c.text));
+  const pick = plain.find((c) => STORE_WORD.test(c.text)) ?? plain.find((c) => /[\u3040-\u30ff\u3400-\u9fff]/.test(c.text)) ?? plain[0] ?? null;
+  const skip = new Set(head.filter((c) => !amounts(c.raw).length && (c.text.length < 2 || NOT_STORE.test(c.text) || !/[\u3040-\u30ff\u3400-\u9fffA-Za-z0-9]/.test(c.text) || (pick && c.index <= pick.index))).map((c) => c.index));
+  if (pick) skip.add(pick.index);
+  return { name: pick ? cleanName(pick.text) : null, skip };
+}
+
 const DISCOUNT = ['値引', '割引', 'クーポン', 'ポイント利用', 'ポイント値引', '特売値引', 'OFF'];
 
 const has = (line, words) => { const compact = line.replace(/ /g, '').toLowerCase(); return words.some((w) => compact.includes(w.toLowerCase())); };
@@ -151,8 +173,8 @@ function removeTaxMarks(items) {
 
 function cleanName(text) {
   let name = text.replace(/^[ 　*※・:：¥\-−()]+|[ 　*※・:：¥\-−(]+$/g, '');
-  name = name.replace(/\s{2,}/g, ' ').replace(/^\d{3,}\s*/, '')
-    .replace(/\s*\d+\s*(点|コ|個)?\s*[@×xX]\s*単?\d[\d,]*$/, '').replace(/\s*\d+\s*点\s*$/, '').replace(/\s*(軽|内|外|非)$/, '');
+  name = name.replace(/\s{2,}/g, ' ').replace(/^(?:[\[［(（【]\s*\d{3,}\s*[\]］)）】]|#\s*\d{3,}|\d{3,})\s*/, '')
+    .replace(/\s*\d+\s*(点|コ|個)?\s*[@×xX]\s*単?\d[\d,]*$/, '').replace(/\s*\d+\s*点\s*$/, '').replace(/\s*\d+\.\d{2}\s*(?:L|ℓ|リットル)\s*$/i, '').replace(/\s*(軽|内|外|非)$/, '');
   return redact(name).trim();
 }
 
@@ -232,7 +254,11 @@ export function parseDocument(rawLines, today) {
   const totals = [];
   // 「数量」の列がある表では、名前の後ろの数字が数量
   const countColumn = lines.some((l) => l.includes('数量') && l.includes('金額'));
-  joinLabels(lines, today).forEach((line, index) => {
+  const joined = joinLabels(lines, today);
+  const header = pickStore(joined, today);
+  result.storeName = header.name;
+  joined.forEach((line, index) => {
+    if (header.skip.has(index)) return;
     const found = amounts(line);
     const date = findDay(line, today);
     const seated = isSeating(date ? line.replace(date.match[0], ' ').replace(/(?<!\d)([01]?\d|2[0-3]):[0-5]\d/, ' ').trim() : line);
@@ -242,12 +268,8 @@ export function parseDocument(rawLines, today) {
     const hint = paymentHint(line);
     if (hint && (!result.payment || result.payment === 'cash')) result.payment = hint;
     if (date) { pending = null; return; }
-    if (!result.storeName && index < 4 && !found.length && !has(line, ['領収', 'レシート', '明細', '御中', '注文', 'ありがとう', 'TEL', '電話', '登録番号']) && !isCode(line) && line.length >= 2) {
-      result.storeName = cleanName(line);
-      return;
-    }
     if (isCode(line)) return;
-    if (has(line, INFO) && !has(line, TOTAL) || seated || /レジ(?!袋)/.test(line)) { pending = null; return; }
+    if (has(line, INFO) && !has(line, TOTAL) || seated || /(?<!ク)レジ(?!袋)/.test(line) || isNumberLabel(line)) { pending = null; return; }
     const unit = unitPrice(line);
     if (unit && !summary && unit.quantity >= 1) {
       const rest = (line.slice(0, unit.match.index) + ' ' + line.slice(unit.match.index + unit.match[0].length)).replace(/[()]/g, ' ').trim();
@@ -285,6 +307,10 @@ export function parseDocument(rawLines, today) {
     } else if (CHANGE.test(compact)) {
       result.change = Math.abs(amount.value);
       summary = true;
+    } else if (/^(サービス料|席料|チャージ料?|テーブルチャージ|カバーチャージ)/.test(compact) && amount.value > 0 && !has(line, ['合計', '小計'])) {
+      // 小計の後に付く料金は、支払総額に含まれる1件の明細として数える（落とすと合計が合わなくなる）
+      result.items.push({ name: cleanName(line.slice(0, found[0].start)).replace(/\s*\d+(?:\.\d+)?\s*%\s*$/, ''), quantity: null, unitPrice: null, amount: amount.value, discount: 0, isReducedRate: false });
+      if (result.subtotal != null && result.subtotal === result.items.slice(0, -1).reduce((t, i) => t + i.amount - i.discount, 0) - result.discount) result.subtotal = null;
     } else if (!/ポイント/.test(compact) && (TAXED_TOTAL.test(compact) || TAXED_SUBTOTAL.test(compact))) {
       totals.push({ priority: TAXED_TOTAL.test(compact) ? 2 : 1, value: amount.value });
       summary = true;
@@ -312,9 +338,10 @@ export function parseDocument(rawLines, today) {
       let itemName = !name || onlyQuantity(name) ? pending ?? '' : name;
       let count = waiting?.quantity ?? quantity(line);
       // 名前と数量がつながって読めることがあるので、金額が割り切れる1桁なら数量とみなす
-      const column = countColumn ? itemName.match(/^(.*[^\d ])(?: +(\d{1,2})| ?([1-9]))$/) : null;
+      // 数量の列の見出しがなくても、「生ビール 3  ¥1,500」のように名前の後ろに小さな数があり、金額がその数で割り切れるときは数量とみなす
+      const column = countColumn ? itemName.match(/^(.*[^\d ])(?: +(\d{1,2})| ?([1-9]))$/) : itemName.match(/^(.*[^\d ]) +(\d{1,2})$/);
       const quantityText = column ? Number(column[2] ?? column[3]) : 0;
-      if (column && (column[2] || amount.value % quantityText === 0)) { itemName = column[1]; count = quantityText; }
+      if (column && (countColumn ? (column[2] || amount.value % quantityText === 0) : quantityText >= 1 && amount.value % quantityText === 0)) { itemName = column[1]; count = quantityText; }
       if (itemName && amount.value > 0) {
         result.items.push({ name: itemName, quantity: count, unitPrice: waiting?.unit ?? null, amount: amount.value, discount: 0, isReducedRate: line.includes('※') || line.includes('軽') });
       }
