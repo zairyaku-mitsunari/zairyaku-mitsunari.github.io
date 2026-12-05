@@ -28,7 +28,7 @@ import { installNote } from './ui/device.js';
 import { importBackup } from './ui/backup.js';
 import { offerSetup } from './ui/setup.js';
 
-export const VERSION = '0.18.0';
+export const VERSION = '0.18.1';
 const NAV = [['home', 'ホーム'], ['assets', '資産管理'], ['history', '取引履歴'], ['analysis', '分析・軍議'], ['settings', '設定']];
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -131,6 +131,16 @@ async function start() {
     const had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) app.toast('新しい版を受け取りました。アプリを開き直すと反映されます。'); });
     navigator.serviceWorker.register('sw.js').catch(() => {});
+    // 端末に保存された画面の版が、いま開いている画面の版と違えば、1回だけ読み直す（アプリを開き直しても古いままになるのを防ぐ）
+    if (had) {
+      const saved = await new Promise((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = (event) => resolve(event.data);
+        navigator.serviceWorker.controller.postMessage('app-version', [channel.port2]);
+        setTimeout(() => resolve(null), 1500);
+      });
+      if (saved && saved !== VERSION && !sessionStorage.getItem('zairyaku-reloaded')) { sessionStorage.setItem('zairyaku-reloaded', saved); location.reload(); }
+    }
   }
 }
 
