@@ -1,4 +1,6 @@
 // 画面部品を作る小さな道具。文字は必ず文字として入れる（HTMLとして解釈しない）。
+import { colorOf } from '../core/category-color.js';
+import { iconNameOf, iconPath } from '../core/category-icon.js';
 import { HEADS } from './heads.js';
 export function h(tag, props = {}, ...children) {
   const element = document.createElement(tag);
@@ -78,3 +80,19 @@ export async function saveFile(content, name, type) {
 
 /** 項目の色の目印（名前が正。色は補助）。color は CSS の色か null */
 export const swatch = (color) => h('i', { className: 'swatch', style: color ? { background: color } : null, 'aria-hidden': 'true' });
+
+/** 項目の目印：色の点と、記号（どちらも未設定なら何も出さない）。名前が正で、目印は補助。 */
+export function catMark(data, id) {
+  const name = iconNameOf(data, id);
+  const color = colorOf(data, id);
+  if (!name && !color) return swatch(null);
+  const children = [swatch(color)];
+  if (name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon cat-icon'); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path'); path.setAttribute('d', iconPath(name)); svg.append(path);
+    children.push(svg);
+  }
+  return h('span', { className: 'catmark' }, ...children);
+}

@@ -43,3 +43,30 @@ export function summarize(data, today) {
     byType: group(costs, typeLabel), byInsured: group(costs, (c) => c.insurance?.insured), byTarget: group(costs, (c) => c.insurance?.target),
   };
 }
+
+/**
+ * 保険料の推移：保険の予定につないだ支出を、月ごと（直近12か月）・年ごと（記録のある年）に数える。
+ * つないだ支払いが1件もなければ null（「0円」と「記録なし」を分ける）。予定額（月額換算）は別の値として添える。
+ */
+export function paidTrend(data, today) {
+  const ids = new Set(live(data.recurringCosts).filter((c) => c.kind === 'insurance').map((c) => c.id));
+  const entries = [];
+  for (const p of live(data.recurringPayments)) {
+    if (!ids.has(p.recurringID) || !p.entryID) continue;
+    const entry = live(data.transactions).find((t) => t.id === p.entryID);
+    if (entry) entries.push(entry);
+  }
+  if (!entries.length) return null;
+  const sign = (t) => (t.kind === 'refund' ? -t.amount : t.amount);
+  const [ty, tm] = today.split('-').map(Number);
+  const months = Array.from({ length: 12 }, (_, i) => { const n = ty * 12 + (tm - 1) - (11 - i); return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`; });
+  const byMonth = Object.fromEntries(months.map((m) => [m, 0]));
+  const byYear = {};
+  for (const t of entries) {
+    const m = t.day.slice(0, 7);
+    if (m in byMonth) byMonth[m] += sign(t);
+    byYear[t.day.slice(0, 4)] = (byYear[t.day.slice(0, 4)] ?? 0) + sign(t);
+  }
+  const planned = summarize(data, today);
+  return { months: months.map((m) => ({ month: m, paid: byMonth[m] })), years: Object.entries(byYear).sort().map(([year, paid]) => ({ year, paid })), plannedMonthly: planned.count === planned.unknown ? null : planned.monthly };
+}

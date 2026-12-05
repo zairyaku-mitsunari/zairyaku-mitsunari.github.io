@@ -1,4 +1,5 @@
 // 項目の追加・名前の変更・分類・非表示・削除（Swift版の LedgerStore と同じ規則。IDは変えない）
+import { isKnownIcon } from './category-icon.js';
 import { Store, LedgerError } from './store.js';
 import { find, live, groups, items } from './ledger.js';
 
@@ -39,7 +40,7 @@ Object.assign(Store.prototype, {
     });
   },
 
-  /** changes にある欄だけを変える：name・parentID・defaultScope・costNature・necessity・colorValue */
+  /** changes にある欄だけを変える：name・parentID・defaultScope・costNature・necessity・colorValue・iconName */
   updateCategory(id, changes) {
     return this.commit((data) => {
       const old = target(data, id);
@@ -57,6 +58,10 @@ Object.assign(Store.prototype, {
       if ('colorValue' in changes) {
         if (changes.colorValue != null && !(Number.isInteger(changes.colorValue) && changes.colorValue >= 0 && changes.colorValue <= 0xFFFFFF)) throw new LedgerError('色の指定が正しくありません。');
         next.colorValue = changes.colorValue ?? null;
+      }
+      if ('iconName' in changes) {
+        if (changes.iconName && !isKnownIcon(changes.iconName)) throw new LedgerError('記号の指定が正しくありません。');
+        next.iconName = changes.iconName || null;
       }
       if (old.kind === 'expense' && !old.isGroup) {
         if ('costNature' in changes) next.costNature = changes.costNature || null;

@@ -1,6 +1,7 @@
 // 分析・軍議の画面（収支分析／財務軍議／見直し／相談）
+import { businessPanel } from './business.js';
 import { reportsSheet } from './reports.js';
-import { h, button, panel, row, note, screenHead, swatch } from './dom.js';
+import { h, button, panel, row, note, screenHead, swatch, catMark } from './dom.js';
 import { colorOf } from '../core/category-color.js';
 import { dateField, selectField } from './form.js';
 import * as H from '../core/history.js';
@@ -8,16 +9,17 @@ import { periodBar } from './screens.js';
 import { meter } from './goals.js';
 import { councilView, adviceView, consultView } from './insight.js';
 import { diagnosisView } from './diagnosis.js';
-import { lineChart, donutChart, COLORS } from './chart.js';
+import { lineChart, donutChart, COLORS, SERIES_COLORS } from './chart.js';
+import { monthly as compareMonthly, MAX_COMPARE } from '../core/compare.js';
 import { csvSheet } from './export.js';
 import { unknownPanel } from './unknown.js';
 import { trends } from '../core/diagnosis.js';
-import { compare as changes } from '../core/trends.js';
+import { compare as changes, flow } from '../core/trends.js';
 import { stop } from './voice.js';
 import * as L from '../core/ledger.js';
 import * as F from '../core/finance.js';
 import { yen, signed } from '../core/money.js';
-import { addDays, addMonths, daysBetween, isDay, today, monthTitle, jpRange } from '../core/date.js';
+import { addDays, addMonths, daysBetween, isDay, today, monthTitle, jpRange, jpShort } from '../core/date.js';
 
 export const TABS = [['report', '収支分析'], ['diagnosis', '診断'], ['council', '財務軍議'], ['advice', '見直し'], ['consult', '相談']];
 
@@ -116,17 +118,66 @@ function reportView(app) {
     h('div', { className: 'actions start no-print' }, button('報告書を作る（印刷・PDF）', () => reportsSheet(app), 'outline', { id: 'open-reports' })),
     panel(netName, compare(inName, sum.income, before.income, 'income', 'income'), compare(outName, sum.expense, before.expense, 'expense', 'expense'), row(netName, recorded.has('income') || recorded.has('expense') ? yen(sum.net) : '記録なし', 'large net'),
       note(`${jpRange(range.start, range.end)}に記録した実績です。${hasBefore ? `前の期間は ${jpRange(previous.start, previous.end)}。` : '前の期間の記録はありません。'}`)),
+    filtering || app.scope === 'personal' ? null : businessPanel(app, range),
     app.span === 'month' && !filtering ? changePanel(app) : null,
     filtering ? null : unknownPanel(app, range),
     panel(`項目別の${outName}`, totals.length ? totals.map((x) => {
       const share = `${(Math.round((x.amount * 1000) / whole) / 10).toFixed(1)}%`;
-      return h('div', { className: 'bar' }, h('div', { className: 'row' }, h('span', {}, swatch(colorOf(data, x.categoryID)), L.categoryName(data, x.categoryID)), h('span', {}, `${yen(x.amount)}　${share}`)),
+      return h('div', { className: 'bar' }, h('div', { className: 'row' }, h('span', {}, catMark(data, x.categoryID), L.categoryName(data, x.categoryID)), h('span', {}, `${yen(x.amount)}　${share}`)),
         meter((x.amount / max) * 100, false, `${L.categoryName(data, x.categoryID)} ${share}`));
     }) : note(`この期間の${outName}はまだありません。`)),
     whole ? panel('固定費と変動費', row('固定費', yen(nature.fixed)), row('変動費', yen(nature.variable)), nature.unknown ? row('区分が未設定', yen(nature.unknown)) : null) : null,
     cards.length ? panel('カード別の利用額', cards.map(([name, value]) => row(name, yen(value)))) : null,
     whole ? panel(`${outName}の割合`, donutChart({ title: `${outName}の割合`, items: totals.map((x) => ({ name: L.categoryName(data, x.categoryID), amount: x.amount })) })) : null,
+    flowPanel(app, view, range, inName, outName),
+    comparePanel(app),
     panel('直近12か月度の推移', lineChart({ title: `${inName}と${outName}の推移`, labels: series.map((s) => `${Number(s.month.slice(5))}月`), zero: true,
       series: [{ name: inName, color: COLORS.blue, values: series.map((s) => s.income) }, { name: outName, color: COLORS.gold, values: series.map((s) => s.expense) }] })),
     h('div', { className: 'actions start' }, button('CSV出力', () => csvSheet(app), 'outline', { id: 'open-csv' })));
+}
+
+/** 選んだ期間の、日別・週別の収入と支出、収支の累計（記録した実績。口座の残高ではない） */
+function flowPanel(app, view, range, inName, outName) {
+  const days = daysBetween(range.start, range.end) + 1;
+  const unit = app.flowUnit ?? (days <= 62 ? 'day' : 'week');
+  const select = h('select', { 'aria-label': '推移の区切り', id: 'flow-unit', onchange: () => { app.flowUnit = select.value; app.render(); } },
+    [['day', '日ごと'], ['week', '週ごと（期間の初めから7日ずつ）']].map(([v, t]) => h('option', { value: v }, t)));
+  select.value = unit;
+  const result = flow(view, range, app.scope, unit);
+  const title = `選んだ期間の${unit === 'day' ? '日別' : '週別'}の推移`;
+  if (!result || !result.buckets.some((b) => b.recorded)) {
+    return panel(title, h('div', { className: 'controls no-print' }, select), note(result ? 'この期間の記録がまだありません。' : '区切りが多すぎます。「週ごと」に切り替えてください。'));
+  }
+  const labels = result.buckets.map((b) => (unit === 'day' ? jpShort(b.start) : `${jpShort(b.start)}〜`));
+  return panel(title, h('div', { className: 'controls no-print' }, select),
+    lineChart({ title: `${inName}と${outName}（${unit === 'day' ? '日別' : '週別'}）`, labels, zero: true,
+      series: [{ name: inName, color: COLORS.blue, values: result.buckets.map((b) => b.income) }, { name: outName, color: COLORS.gold, values: result.buckets.map((b) => b.expense) }] }),
+    h('h3', {}, '収支の累計（期間の初めからの合計）'),
+    lineChart({ title: '収支の累計', labels, zero: true, series: [{ name: '累計', color: COLORS.blue, values: result.buckets.map((b) => b.cumulative) }] }),
+    note('記録した収入と支出の実績からの計算です。口座の残高ではありません（初期残高や、記録していない出入りは含みません）。'));
+}
+
+/** 複数項目の比較（最大4項目。直近12か月度の支出の推移と、合計・月平均の表） */
+function comparePanel(app) {
+  const { data } = app.store;
+  const picked = (app.compareIDs ??= []);
+  const options = [['', '（選ばない）'], ...H.usedCategories(data)];
+  const fields = Array.from({ length: MAX_COMPARE }, (_, i) => {
+    const field = selectField(`比べる項目${i + 1}`, options, picked[i] ?? '');
+    field.input.value = options.some(([v]) => v === picked[i]) ? picked[i] ?? '' : '';
+    field.input.addEventListener('change', () => { const next = [...picked]; next[i] = field.input.value; app.compareIDs = next.filter(Boolean).concat(); app.compareOpen = true; app.render(); });
+    return field.element;
+  });
+  const result = compareMonthly(data, app.month, app.scope, app.compareIDs);
+  const unit = app.scope === 'business' ? '経費' : '支出';
+  const body = !result.rows.length ? note('比べたい項目を2つ以上選んでください（最大4つ。大項目を選ぶと、その下の項目をまとめて数えます）。') : [
+    lineChart({ title: `項目別の${unit}の比較`, labels: result.months.map((m) => `${Number(m.slice(5))}月`), zero: true,
+      series: result.rows.map((r, i) => ({ name: r.name, color: SERIES_COLORS[i], values: r.values })) }),
+    h('div', { className: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['項目', '12か月度の合計', '月平均（記録のある月度）'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, result.rows.map((r) => h('tr', {}, h('td', {}, h('span', {}, swatch(SERIES_COLORS[result.rows.indexOf(r)]), r.name)), h('td', {}, r.recorded.some(Boolean) ? yen(r.total) : '記録なし'), h('td', {}, r.average == null ? '記録なし' : yen(r.average))))))),
+    note(`${monthTitle(result.months[0])}度から${monthTitle(result.months.at(-1))}度までの${unit}です（月度は設定の給料日基準）。返金は引きます。絞り込みの条件には左右されません。`),
+  ];
+  return h('details', { className: 'filters no-print', id: 'compare-panel', open: !!app.compareOpen || app.compareIDs.length > 0, ontoggle: (e) => { app.compareOpen = e.target.open; } },
+    h('summary', {}, app.compareIDs.length ? `複数項目の比較（${app.compareIDs.length}項目）` : '複数項目を比べる'),
+    h('div', { className: 'stack' }, fields, body));
 }

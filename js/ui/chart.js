@@ -6,6 +6,7 @@ const NS = 'http://www.w3.org/2000/svg';
 export const COLORS = { blue: '#2e9fd0', gold: '#c98500' };
 const OTHER = '#7d8a94';
 // 円グラフの色の順番（隣り合う色が見分けられる組み合わせを、件数ごとに選ぶ）
+export const SERIES_COLORS = ['#2e9fd0', '#c98500', '#d55181', '#008300'];
 const SLICES = { 1: ['#2e9fd0'], 2: ['#2e9fd0', '#c98500'], 3: ['#2e9fd0', '#c98500', '#d55181'], 4: ['#2e9fd0', '#c98500', '#d55181', '#008300'], 5: ['#2e9fd0', '#c98500', '#9085e9', '#008300', '#d55181'] };
 
 function s(tag, attributes = {}, ...children) {

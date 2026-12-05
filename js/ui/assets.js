@@ -1,4 +1,5 @@
 // 資産管理：口座・カード・固定費・保険・サブスク・負債の追加と編集
+import { installmentPanel, revolvingSheet } from './installment.js';
 import { h, button, sheet, panel, row, note, screenHead } from './dom.js';
 import { field, textField, moneyField, dateField, selectField, checkField, accountField, sourceField, editorSheet, requireValid } from './form.js';
 import { categoryPicker } from './picker.js';
@@ -128,7 +129,7 @@ function cards(app, now) {
   const { data } = app.store;
   const range = F.periodRange(app.month, data);
   return h('div', { className: 'stack' },
-    h('div', { className: 'actions start' }, button('カードを追加', () => cardEditor(app), 'gold')),
+    h('div', { className: 'actions start' }, button('カードを追加', () => cardEditor(app), 'gold'), button('リボ払いの試算', () => revolvingSheet(app), 'outline', { id: 'open-revolving' })),
     note('カード番号・暗証番号・セキュリティコードは保存しません。土日祝の引き落とし日の変更は、請求の画面で直せます。'),
     h('div', { className: 'cards' }, L.live(data.cards).sort((a, b) => a.sortOrder - b.sortOrder).map((card) => {
       const bills = F.bills(data, card);
@@ -143,6 +144,7 @@ function cards(app, now) {
           card.creditLimit != null ? row('利用可能額（限度額−未払い）', yen(card.creditLimit - sum(open))) : null,
           overdue ? note(`引き落とし日を過ぎて記録がない請求が${overdue}件`, 'note warn') : null]
           : note('締め日・引き落とし日を設定すると、請求額と引き落とし予定を計算します。'),
+        installmentPanel(app, card),
         h('div', { className: 'actions start' }, button('請求と利用履歴', () => cardDetail(app, card.id), 'outline', { 'aria-label': `${card.name}の請求と利用履歴` })));
     })));
 }

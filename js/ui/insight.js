@@ -8,6 +8,7 @@ import { findings, results, STATUS } from '../core/advice.js';
 import { EXAMPLES } from '../core/consult.js';
 import { respond } from '../core/assistant.js';
 import * as ear from './listen.js';
+import { isStop, afterSilence, STATES } from '../core/talk.js';
 import { yen } from '../core/money.js';
 import { today, monthTitle, jpDay, jpText } from '../core/date.js';
 
@@ -101,7 +102,10 @@ export function consultView(app) {
     const talking = app.talking;
     if (voice.settings().auto || talking) {
       // 会話を続ける場合は、読み上げが終わってから次の質問を聞く
-      if (!voice.speak(voice.settings().length === 'short' ? voice.brief(lines) : lines, () => { if (app.talking && app.route === 'analysis' && app.analysisTab === 'consult') document.getElementById('mic')?.click(); })) app.talking = false;
+      const again = () => { if (app.talking && app.route === 'analysis' && app.analysisTab === 'consult') document.getElementById('mic')?.click(); };
+      if (talking) setState(STATES.speaking);
+      // 読み上げられる声がなくても、会話は続ける（画面の回答を読んでもらい、続けて聞き取る）
+      if (!voice.speak(voice.settings().length === 'short' ? voice.brief(lines) : lines, again)) { if (talking) setTimeout(again, 1500); }
     }
   }
   const send = button('相談する', () => ask(input.value), 'gold', { id: 'ask' });
@@ -114,19 +118,36 @@ export function consultView(app) {
     let heard = '';
     const session = ear.listen({ mode: local === 'available' ? 'local' : 'cloud',
       onText: (text) => { input.value = text; heard = text; },
-      onError: (text) => { message.textContent = text; app.talking = false; },
+      onError: (text, code) => { if (app.talking && code === 'no-speech') return; /* 会話中の無音は、終了時に数える */ message.textContent = text; app.talking = false; syncTalk(); },
       onEnd: (text) => {
         button_.textContent = '🎤 声で質問する'; hearing.textContent = '';
-        if (!text) { if (!heard) app.talking = false; return; }
+        if (!text) {
+          if (heard) return;
+          // 無音：会話中は2回まで聞き直し、続いたら終える
+          if (app.talking && afterSilence(++app.talkSilence) === 'retry') { setTimeout(() => document.getElementById('mic')?.click(), 400); return; }
+          if (app.talking) { app.talking = false; hearing.textContent = 'しばらく声が聞こえなかったので、会話を終えました。'; syncTalk(); }
+          return;
+        }
+        app.talkSilence = 0;
+        if (isStop(text)) { app.talking = false; input.value = ''; hearing.textContent = '会話を終えました。'; voice.stop(); syncTalk(); return; }
         input.value = text;
         if (voice.settings().autoSend || app.talking) ask(text); else hearing.textContent = '聞き取った内容を確かめて「相談する」を押してください。';
       } });
-    if (session) { button_.textContent = '■ 聞き取りをやめる'; hearing.textContent = local === 'available' ? '聞き取っています（端末の中で認識）…' : '聞き取っています（ブラウザの音声認識）…'; }
+    if (session) { button_.textContent = '■ 聞き取りをやめる'; hearing.textContent = local === 'available' ? '聞き取っています（端末の中で認識）…' : '聞き取っています（ブラウザの音声認識）…'; if (app.talking) setState(STATES.listening); }
   }
+  app.talkSilence ??= 0;
+  const stateLine = h('p', { className: 'note', role: 'status', id: 'talk-state' });
+  const setState = (text) => { const line = document.getElementById('talk-state'); if (line) line.textContent = text ? `会話中：${text}` : ''; };
+  const talkButton = ear.supported() ? button(app.talking ? '■ 会話を終える' : '💬 会話を始める', () => {
+    if (app.talking) { app.talking = false; ear.stop(); voice.stop(); app.render(); return; }
+    app.talking = true; app.talkSilence = 0; app.render(); document.getElementById('mic')?.click();
+  }, app.talking ? 'danger wide' : 'gold wide', { id: 'talk-start' }) : null;
+  const syncTalk = () => { const b = document.getElementById('talk-start'); if (b) { b.textContent = app.talking ? '■ 会話を終える' : '💬 会話を始める'; b.className = app.talking ? 'danger wide' : 'gold wide'; } setState(''); };
+  if (app.talking) setState(STATES.thinking);
   const mic = ear.supported() ? button('🎤 声で質問する', () => {
     if (ear.listening()) { ear.stop(); app.talking = false; mic.textContent = '🎤 声で質問する'; hearing.textContent = ''; } else startListening(mic);
   }, 'outline wide', { id: 'mic' }) : null;
-  const talk = checkField('会話を続ける（回答を読み上げた後、続けて聞き取る）', !!app.talking);
+  const talk = checkField('会話を続ける（「会話を始める」と同じ。回答を読み上げた後、続けて聞き取る）', !!app.talking);
   talk.input.addEventListener('change', () => { app.talking = talk.input.checked; if (!app.talking) ear.stop(); });
   const autoSend = checkField('聞き取ったら、そのまま相談する', voice.settings().autoSend);
   autoSend.input.addEventListener('change', () => voice.save('autosend', autoSend.input.checked ? 'on' : 'off'));
@@ -148,7 +169,7 @@ export function consultView(app) {
       h('div', { className: 'panel reply' }, h('b', {}, c.answer[0]), c.answer.slice(1).map((line) => h('p', { className: 'message' }, line)),
         h('div', { className: 'actions start' }, button('🔊', () => { if (!voice.speak(c.answer)) { message.textContent = '使える日本語の声が見つかりません。'; } }, 'outline small', { 'aria-label': `「${c.question}」の回答を読み上げる` }),
           button('削除', async () => { await app.perform(() => app.store.deleteConsultations(c.id)); app.render(); }, 'outline small', { 'aria-label': `「${c.question}」の相談を削除` })))))) : null,
-    h('div', { className: 'panel ask-box' }, mic, hearing, h('form', { onsubmit: (e) => { e.preventDefault(); ask(input.value); } }, input, h('div', { className: 'actions' }, button('読み上げ停止', () => { app.talking = false; voice.stop(); ear.stop(); }, 'outline small'), send)), message,
+    h('div', { className: 'panel ask-box' }, talkButton, stateLine, mic, hearing, h('form', { onsubmit: (e) => { e.preventDefault(); ask(input.value); } }, input, h('div', { className: 'actions' }, button('読み上げ停止', () => { app.talking = false; voice.stop(); ear.stop(); }, 'outline small'), send)), message,
       h('div', { className: 'chips' }, EXAMPLES.map((q) => h('div', { className: 'chip' }, button(q, () => ask(q), 'chip-name'))))),
     panel('音声と履歴', voiceName?.element ?? note('日本語の声は、端末が対応している場合に使えます。'), rate.element, auto.element, amount.element, mic ? [autoSend.element, talk.element] : null,
       mic && ear.consented() ? h('div', { className: 'actions start' }, button('ブラウザの音声認識の同意を取り消す', () => { ear.consent(false); ear.stop(); app.render(); }, 'outline', { id: 'revoke-voice' })) : null,

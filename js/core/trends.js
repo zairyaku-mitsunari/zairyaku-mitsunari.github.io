@@ -63,3 +63,27 @@ export function pace(data, today, scope) {
   const amount = spent(data, { start: range.start, end: today }, scope);
   return { range, elapsed, length, amount, perDay: elapsed > 0 ? Math.round(amount / elapsed) : null };
 }
+
+/**
+ * 選んだ期間を、日ごと・週ごと（期間の初めから7日ずつ）に分けた収入・支出・収支と、その累計。
+ * 記録した実績だけ（口座の残高ではない）。分けた数が多すぎるとき（日別で400日を超えるなど）は null。
+ */
+export function flow(data, range, scope, unit) {
+  const size = unit === 'week' ? 7 : 1;
+  const days = daysBetween(range.start, range.end) + 1;
+  const count = Math.ceil(days / size);
+  if (days < 1 || count > 400) return null;
+  const buckets = Array.from({ length: count }, (_, i) => ({ start: addDays(range.start, i * size), end: addDays(range.start, Math.min(days, (i + 1) * size) - 1), income: 0, expense: 0, recorded: false }));
+  for (const t of inPeriod(data, range, scope)) {
+    if (!['income', 'expense', 'refund'].includes(t.kind)) continue;
+    const bucket = buckets[Math.floor(daysBetween(range.start, t.day) / size)];
+    if (!bucket) continue;
+    bucket.recorded = true;
+    if (t.kind === 'income') bucket.income += t.amount;
+    else if (t.kind === 'expense') bucket.expense += t.amount;
+    else bucket.expense -= t.amount;
+  }
+  let total = 0;
+  for (const b of buckets) { b.net = b.income - b.expense; total += b.net; b.cumulative = total; }
+  return { unit, buckets, income: buckets.reduce((s, b) => s + b.income, 0), expense: buckets.reduce((s, b) => s + b.expense, 0) };
+}

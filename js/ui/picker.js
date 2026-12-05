@@ -1,5 +1,5 @@
 // 項目の選択と作成（入力画面を離れずに）
-import { h, button, sheet, note, swatch } from './dom.js';
+import { h, button, sheet, note, swatch, catMark } from './dom.js';
 import { colorOf } from '../core/category-color.js';
 import * as L from '../core/ledger.js';
 import { today, addDays } from '../core/date.js';
@@ -19,7 +19,7 @@ export function categoryPicker(app, kind, selected, choose, suggestedName = '') 
     function section(title, items) {
       if (!items.length) return null;
       return h('div', {}, h('h3', {}, title), h('div', { className: 'chips' }, items.map((c) => h('div', { className: `chip ${c.id === selected ? 'selected' : ''}` },
-        button([swatch(colorOf(app.store.data, c.id)), c.name], () => pick(c.id), 'chip-name'),
+        button([catMark(app.store.data, c.id), c.name], () => pick(c.id), 'chip-name'),
         button(c.isFavorite ? '★' : '☆', async () => { await app.perform(() => app.store.setFavorite(c.id, !c.isFavorite)); draw(); }, 'star',
           { 'aria-label': `${c.name}をお気に入り${c.isFavorite ? 'から外す' : 'に追加'}` })))));
     }

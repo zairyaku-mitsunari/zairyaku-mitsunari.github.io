@@ -2,6 +2,7 @@
 // 保存形式は Swift版（版6）と同じ。分からない欄はそのまま残し、空の値は欄ごと省く。
 import { isDay } from './date.js';
 import { MAXIMUM, yen } from './money.js';
+import { check as checkInstallment } from './installment.js';
 import { find, live, selectable, items, groups, addUnknownCategories } from './ledger.js';
 import { redact } from './receipt.js';
 import { itemKey } from './classify.js';
@@ -111,6 +112,7 @@ export class Store {
 
   /** 返金は、元の支出の項目と区分にそろえる。ほかの種類には返金の元を付けない。 */
   normalized(data, draft) {
+    if (draft.scope !== 'business' && draft.businessID) draft = { ...draft, businessID: null }; // 事業の指定は、事業用の記録だけ（区分を変えたら外れる）
     if (draft.kind !== 'refund') return { ...draft, refundOfID: null };
     const original = live(data.transactions).find((t) => t.id === draft.refundOfID && t.kind === 'expense');
     if (!original) throw new LedgerError('返金の元になる支出が見つかりません。');
@@ -130,6 +132,16 @@ export class Store {
     if (draft.kind === 'income' && draft.cardID) throw new LedgerError('収入の入金先にカードは指定できません。');
     if (draft.accountID && !find(data.accounts, draft.accountID)) throw new LedgerError('選んだ口座が見つかりません。');
     if (draft.cardID && !find(data.cards, draft.cardID)) throw new LedgerError('選んだカードが見つかりません。');
+    if (draft.installment != null) {
+      if (draft.kind !== 'expense' || !draft.cardID) throw new LedgerError('分割払いは、カードで払う支出にだけ指定できます。');
+      const problem = checkInstallment(draft.installment, draft.amount);
+      if (problem) throw new LedgerError(problem);
+    }
+    if (draft.businessID) {
+      const listed = (data.settings.businesses ?? []).find((b) => b.id === draft.businessID);
+      if (draft.scope !== 'business') throw new LedgerError('事業の指定は、区分が「事業用」のときだけできます。');
+      if (!listed || (listed.isArchived && draft.businessID !== editing?.businessID)) throw new LedgerError('選んだ事業が見つかりません。');
+    }
     if (draft.kind === 'refund') {
       const original = live(data.transactions).find((t) => t.id === draft.refundOfID && t.kind === 'expense');
       if (!original) throw new LedgerError('返金の元になる支出が見つかりません。');
@@ -150,6 +162,8 @@ export class Store {
       accountID: draft.accountID || null, cardID: draft.cardID || null,
       storeName: (draft.storeName ?? '').trim(), memo: (draft.memo ?? '').trim(),
       costNature: draft.kind === 'expense' ? draft.costNature || null : null, refundOfID: draft.kind === 'refund' ? draft.refundOfID : null,
+      installment: draft.kind === 'expense' && draft.cardID && draft.installment ? compact({ count: draft.installment.count, fee: draft.installment.fee ?? null }) : null,
+      businessID: draft.scope === 'business' ? draft.businessID || null : null,
     };
   }
 

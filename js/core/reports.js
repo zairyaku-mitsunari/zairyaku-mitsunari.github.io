@@ -1,5 +1,6 @@
 // 報告書（指令書 第32章）：月間・年間・項目別・カード・保険・事業。記録と登録内容からその場で計算する。保存しない。
 // 実績と予定は分け、分からない値は「未入力」「記録なし」と書く。会計・税務の書類ではない。
+import { byBusiness } from './business.js';
 import { live, summary, inPeriod, categoryPath, categoryName, find } from './ledger.js';
 import { periodRange, bills, isConfigured, balance, totalAssets } from './finance.js';
 import { yearRange } from './planning.js';
@@ -114,7 +115,9 @@ export function build(data, kind, { month, scope = 'all', today }) {
   const k = kinds(data, range, 'business');
   const t = { title: '事業の年間の収支（実績）', rows: [['売上', k.has('income') ? yen(sum.income) : '記録なし'], ['経費', k.has('expense') || k.has('refund') ? yen(sum.expense) : '記録なし'],
     ['利益', k.size ? (sum.net > 0 ? signed(sum.net) : yen(sum.net)) : '記録なし'], ['利益率', k.has('income') && sum.income > 0 ? percent(sum.net, sum.income) : '売上がないため計算しません']] };
-  return { ...common, title: REPORTS.business, period: `${year}年（区分「事業」の記録のみ）`, sections: [t, monthlyTable(data, year, 'business', ['売上', '経費', '利益']), categorySection(data, range, 'business', '経費の項目別', 15)],
+  const perBusiness = byBusiness(data, range);
+  const split = perBusiness.length > 1 || (perBusiness.length === 1 && perBusiness[0].id) ? { title: '事業ごとの年間の収支（実績）', rows: perBusiness.map((r) => [r.name, `売上 ${yen(r.income)}・経費 ${yen(r.expense)}・利益 ${r.net > 0 ? signed(r.net) : yen(r.net)}`]) } : null;
+  return { ...common, title: REPORTS.business, period: `${year}年（区分「事業」の記録のみ）`, sections: [t, split, monthlyTable(data, year, 'business', ['売上', '経費', '利益']), categorySection(data, range, 'business', '経費の項目別', 15)].filter(Boolean),
     notes: ['事業の記録は、区分を「事業用」にした収入と支出だけです。個人と事業の間の資金の移動は数えていません。正式な会計・税務の書類ではありません。'] };
 }
 

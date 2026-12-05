@@ -1,8 +1,9 @@
 // 項目の管理：追加・名前の変更・分類・並べ替え・非表示・削除
-import { h, button, sheet, panel, note, swatch } from './dom.js';
+import { h, button, sheet, panel, note, swatch, catMark } from './dom.js';
 import { textField, selectField, checkField, editorSheet } from './form.js';
 import * as L from '../core/ledger.js';
-import { PALETTE, colorOf } from '../core/category-color.js';
+import { PALETTE } from '../core/category-color.js';
+import { ICONS, isKnownIcon } from '../core/category-icon.js';
 import { NECESSITY, categoryUsage, usageTotal } from '../core/category-store.js';
 
 export function categoryManager(app) {
@@ -14,7 +15,7 @@ export function categoryManager(app) {
     const move = async (id, step) => { try { await app.store.moveCategory(id, step); draw(); } catch (error) { failure.textContent = error.message; } };
     function line(c) {
       const marks = [c.isHidden ? '非表示' : null, c.necessity ? NECESSITY[c.necessity] : null].filter(Boolean).join('・');
-      return h('div', { className: `category-line ${c.isHidden ? 'dim' : ''}` }, swatch(colorOf(app.store.data, c.id)), h('span', {}, c.name, marks ? h('small', {}, marks) : null),
+      return h('div', { className: `category-line ${c.isHidden ? 'dim' : ''}` }, catMark(app.store.data, c.id), h('span', {}, c.name, marks ? h('small', {}, marks) : null),
         button('↑', () => move(c.id, -1), 'step', { 'aria-label': `${c.name}を上へ` }), button('↓', () => move(c.id, 1), 'step', { 'aria-label': `${c.name}を下へ` }),
         button('編集', () => categoryEditor(app, c, draw), 'outline small', { 'aria-label': `項目${c.name}を編集` }));
     }
@@ -26,7 +27,7 @@ export function categoryManager(app) {
       const sections = groups.map((g) => {
         const list = L.items(data, kind.value, g.id, true).filter((c) => match(c) || g.name.includes(word));
         if (word && !list.length && !match(g)) return null;
-        return panel(null, h('div', { className: 'category-line group' }, swatch(colorOf(data, g.id)), h('h3', {}, g.name),
+        return panel(null, h('div', { className: 'category-line group' }, catMark(data, g.id), h('h3', {}, g.name),
           button('↑', () => move(g.id, -1), 'step', { 'aria-label': `大項目${g.name}を上へ` }), button('↓', () => move(g.id, 1), 'step', { 'aria-label': `大項目${g.name}を下へ` }),
           button('編集', () => categoryEditor(app, g, draw), 'outline small', { 'aria-label': `大項目${g.name}を編集` })), list.map(line));
       }).filter(Boolean);
@@ -57,19 +58,20 @@ function categoryEditor(app, category, done) {
     const nature = expense ? selectField('固定費・変動費', [['', '未設定'], ['fixed', '固定費'], ['variable', '変動費']], category.costNature ?? (isNew ? 'variable' : '')) : null;
     const need = expense ? selectField('支出の分類（見直しに使います）', [['', '未分類'], ...Object.entries(NECESSITY)], category.necessity ?? '') : null;
     const colors = selectField('色（目印。未指定なら大項目の色）', [['', category.isGroup ? '指定なし' : '指定なし（大項目の色）'], ...PALETTE.map(([n, v]) => [String(v), n])], Number.isInteger(category.colorValue) ? String(category.colorValue) : '');
+    const icons = selectField('記号（目印。未指定なら大項目の記号）', [['', category.isGroup ? '指定なし' : '指定なし（大項目の記号）'], ...ICONS.map(([n, l]) => [n, l])], isKnownIcon(category.iconName) ? category.iconName : '');
     const hidden = isNew ? null : checkField('非表示にする（入力の候補から外す。記録は残る）', category.isHidden);
     const count = isNew || category.isGroup ? 0 : usageTotal(data, category.id);
     const others = count ? selectField('削除するときの移し替え先', [['', '選んでください'], ...L.selectable(data, category.kind).filter((c) => c.id !== category.id).map((c) => [c.id, L.categoryPath(data, c.id)])]) : null;
     const usage = count ? categoryUsage(data, category.id) : null;
     return {
-      content: [name.element, parent?.element, colors.element, scope?.element, nature?.element, need?.element, hidden?.element,
+      content: [name.element, parent?.element, colors.element, icons.element, scope?.element, nature?.element, need?.element, hidden?.element,
         count ? note(`使用中：記録${usage.entries}件、固定費など${usage.recurring}件、給料の設定${usage.incomes}件、予算${usage.budgets}件。削除する場合は、移し替え先を選ぶか、非表示にしてください。`, 'note warn') : null,
         others?.element],
       save: async () => {
-        const changes = { name: name.value(), parentID: parent?.value(), defaultScope: scope?.value(), costNature: nature?.value(), necessity: need?.value(), colorValue: colors.value() ? Number(colors.value()) : null };
+        const changes = { name: name.value(), parentID: parent?.value(), defaultScope: scope?.value(), costNature: nature?.value(), necessity: need?.value(), colorValue: colors.value() ? Number(colors.value()) : null, iconName: icons.value() || (isKnownIcon(category.iconName) ? null : category.iconName ?? null) };
         if (isNew) {
           const made = category.isGroup ? await app.store.addGroup(category.kind, name.value()) : await app.store.addCategory(category.kind, name.value(), parent.value());
-          await app.store.updateCategory(made.id, category.isGroup ? { colorValue: changes.colorValue } : changes);
+          await app.store.updateCategory(made.id, category.isGroup ? { colorValue: changes.colorValue, iconName: changes.iconName } : changes);
         } else {
           await app.store.updateCategory(category.id, Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)));
           if (hidden.value() !== !!category.isHidden) await app.store.setCategoryHidden(category.id, hidden.value());

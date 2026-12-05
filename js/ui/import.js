@@ -1,4 +1,5 @@
 // レシート・明細の取り込み → 読み取り → 確認 → 一括登録、原本の表示
+import { joinPages } from '../core/pages.js';
 import { h, button, sheet, panel, row, note, confirmSheet, dateInput } from './dom.js';
 import { categoryPicker } from './picker.js';
 import { openCamera } from './camera.js';
@@ -58,6 +59,8 @@ export function openImport(app, inputs = []) {
   let registered = 0;
   let busy = false;
   let closed = false;
+  let merging = false; // 長いレシートを分けて撮るとき：ページの画像をためて、1件にまとめて読み取る
+  const pageGroup = [];
 
   sheet('レシート・明細の読み取り', (close) => {
     const body = h('div', { className: 'import' });
@@ -91,6 +94,13 @@ export function openImport(app, inputs = []) {
     }
 
     function add(blobs) {
+      if (merging) {
+        const images = blobs.filter((b) => (b.type ?? '').startsWith('image/'));
+        if (images.length < blobs.length) message.textContent = 'ページをまとめるのは画像だけです（PDFや文字は、まとめずに読み取ってください）。';
+        pageGroup.push(...images);
+        draw();
+        return;
+      }
       for (const blob of blobs) {
         if (blob.type === 'application/pdf' || /\.pdf$/i.test(blob.name ?? '')) { jobs.push({ pdf: blob }); continue; }
         if (blob.type && !blob.type.startsWith('image/')) { message.textContent = '画像かPDFを選んでください。'; continue; }
@@ -119,6 +129,24 @@ export function openImport(app, inputs = []) {
         if (job.text) {
           const lines = job.text.split(/\r?\n/);
           job.result = { lines, parsed: R.parseDocument(lines, today()), files: [], fingerprint: await fingerprint(new TextEncoder().encode(job.text)) };
+        } else if (job.blobs) {
+          const status = body.querySelector('.progress');
+          const reads = [], files = [], urls = [], prints = [];
+          for (const [i, blob] of job.blobs.entries()) {
+            const canvas = await decode(blob);
+            const { scan } = await import('../scan.js');
+            reads.push(await scan(canvas, today(), (p) => { if (status) status.textContent = `${i + 1}／${job.blobs.length}ページ目を読み取っています… ${Math.round(p * 100)}%`; }));
+            const saved = await compress(canvas);
+            files.push({ data: await saved.arrayBuffer(), extension: 'jpg' });
+            urls.push(URL.createObjectURL(saved));
+            prints.push(await fingerprint(await blob.arrayBuffer()));
+          }
+          const joined = joinPages(reads.map((r) => r.lines));
+          const confidences = reads.map((r) => r.confidence).filter((c) => c != null);
+          job.result = { lines: joined.lines, parsed: R.parseDocument(joined.lines, today()), files, url: urls[0], urls, pages: reads.length, removed: joined.removed,
+            engine: reads[0].engine, fallback: reads.find((r) => r.fallback)?.fallback, confidence: confidences.length ? Math.min(...confidences) : null,
+            doubtful: [...new Set(reads.flatMap((r) => r.doubtful ?? []))], fingerprint: await fingerprint(new TextEncoder().encode(prints.join('|'))) };
+          job.blobs = null;
         } else if (job.pdf) {
           const status = body.querySelector('.progress');
           job.result = await readDocument(job.pdf, (text) => { if (status) status.textContent = text; });
@@ -140,7 +168,7 @@ export function openImport(app, inputs = []) {
     function next(didRegister) {
       if (didRegister) registered += 1;
       const job = jobs[index];
-      if (job?.result?.url) URL.revokeObjectURL(job.result.url);
+      for (const u of job?.result?.urls ?? (job?.result?.url ? [job.result.url] : [])) URL.revokeObjectURL(u);
       jobs[index] = { finished: true };
       index += 1;
       draw();
@@ -169,6 +197,21 @@ export function openImport(app, inputs = []) {
       const drop = h('div', { className: 'drop panel', ondragover: (e) => { e.preventDefault(); }, ondrop: (e) => { e.preventDefault(); add([...e.dataTransfer.files]); } },
         note('画像やPDFをここへドラッグ＆ドロップ（コピーした画像は貼り付けもできます）', 'message'));
       const wide = isWide();
+      if (merging) {
+        return h('div', { className: 'stack', id: 'merge-pages' },
+          h('h3', {}, '長いレシートを分けて撮る（1件にまとめる）'),
+          note('上のページから順に、1枚ずつ足してください。ページの境目は、少し重ねて撮ると、つなぎ目で抜けにくくなります（重なった行は自動で1回にします）。'),
+          note(pageGroup.length ? `${pageGroup.length}ページ分を受け取りました。` : 'まだ画像がありません。', 'message'),
+          h('div', { className: 'choices' },
+            button('次のページを撮る', () => native.click(), 'gold', { id: 'merge-shot' }),
+            button('画像を選ぶ', () => files.click(), 'outline', { id: 'merge-pick' }),
+            button('アプリ内カメラ（続けて撮影）', () => openCamera(add), 'outline')),
+          h('div', { className: 'actions' },
+            button(`${pageGroup.length}ページをまとめて読み取る`, () => { if (pageGroup.length < 2) { message.textContent = '2ページ以上を足してください。1枚だけのときは、ふつうの読み取りを使ってください。'; return; } merging = false; jobs.push({ blobs: pageGroup.splice(0) }); process(); }, 'gold', { id: 'merge-read' }),
+            button('最後のページを取り消す', () => { pageGroup.pop(); draw(); }, 'outline', { id: 'merge-undo' }),
+            button('やめる', () => { merging = false; pageGroup.length = 0; draw(); }, 'outline', { id: 'merge-cancel' })),
+          files, native);
+      }
       return h('div', {},
         registered ? note(`${registered}件の書類を登録しました。続けて読み取れます。`, 'done') : null,
         h('div', { className: 'choices' },
@@ -179,6 +222,7 @@ export function openImport(app, inputs = []) {
             button('端末のカメラで撮影', () => native.click(), 'outline', { id: 'native-shot' }),
             button('アプリ内カメラ（続けて撮影）', () => openCamera(add), 'outline', { id: 'open-camera' }),
             button('画像・PDFを選ぶ', () => files.click(), 'outline'),
+            button('長いレシートを分けて撮る（複数ページ）', () => { merging = true; draw(); }, 'outline', { id: 'merge-start' }),
             button('貼り付け', pasteButton, 'outline', { id: 'paste-button' })),
           drop,
           panel('文字を貼り付けて読み取る', note('iPhoneの写真アプリでは、画像の文字を長押ししてコピーできます（テキスト認識表示）。'), pasted,
@@ -227,6 +271,8 @@ async function readDocument(blob, progress) {
 
 function originalPreview(result) {
   if (!result.url) return null;
+  if (result.urls?.length > 1) return h('div', { className: 'stack' }, note(`${result.pages}ページを、上から順につなげて読み取りました。${result.removed ? `ページの境目で重なっていた${result.removed}行は、1回だけにしました。` : ''}合計が合うか、境目で抜けた行がないか、原本と見比べてください。`, 'note warn'),
+    result.urls.map((u, i) => h('img', { src: u, alt: `取り込んだ画像（${i + 1}ページ目）` })));
   if (!result.pdfName) return h('img', { src: result.url, alt: '取り込んだ画像' });
   return h('div', { className: 'panel' }, note(`PDF（${result.pages}ページ）${result.scanned ? '：写真のページを文字認識しました。' : '：PDFの中の文字を取り出しました。'}`, 'message'),
     h('a', { href: result.url, download: result.pdfName, className: 'note' }, 'PDFを開いて見比べる（保存）'),

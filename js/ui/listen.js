@@ -48,7 +48,7 @@ export function listen({ mode, onText, onEnd, onError }, R = Recognition()) {
     finalText = results.filter((r) => r.isFinal).map((r) => r[0].transcript).join('');
     onText(results.map((r) => r[0].transcript).join(''), results.every((r) => r.isFinal));
   };
-  recognition.onerror = (event) => { if (event.error === 'aborted') return; failed = true; onError(ERRORS[event.error] ?? '音声認識でエラーが起きました。'); };
+  recognition.onerror = (event) => { if (event.error === 'aborted') return; failed = true; onError(ERRORS[event.error] ?? '音声認識でエラーが起きました。', event.error); };
   recognition.onend = () => { if (current === recognition) current = null; onEnd(failed ? '' : finalText); };
   try { recognition.start(); } catch { onError('音声認識を始められませんでした。'); return null; }
   current = recognition;

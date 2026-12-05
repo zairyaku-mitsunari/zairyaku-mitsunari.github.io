@@ -2,6 +2,7 @@
 import { addDays, addMonths, monthDay, monthOf, monthRange, inRange } from './date.js';
 import { shiftDay } from './holidays.js';
 import { live } from './ledger.js';
+import { isInstallment, schedule } from './installment.js';
 
 export function basisSource(data) {
   const active = live(data.incomeSources).filter((s) => s.isActive);
@@ -73,7 +74,9 @@ export function bills(data, card) {
   const bump = (map, key, value) => map.set(key, (map.get(key) ?? 0) + value);
   for (const t of live(data.transactions)) {
     if (t.cardID !== card.id) continue;
-    if (t.kind === 'expense' || t.kind === 'refund') {
+    if (isInstallment(t)) { // 分割払い：請求を、締め月ごとに分ける（支出は利用日に全額。ここは請求の予定だけ）
+      for (const row of schedule(t, card)) bump(usage, row.month, row.principal + row.fee);
+    } else if (t.kind === 'expense' || t.kind === 'refund') {
       const month = monthOf(t.day);
       const closing = t.day <= monthDay(month, card.closingDay) ? month : addMonths(month, 1);
       bump(usage, closing, t.kind === 'refund' ? -t.amount : t.amount);

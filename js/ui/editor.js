@@ -10,6 +10,8 @@ import { transferEditor, cardPaymentEditor } from './assets.js';
 import { refundEditor } from './refund.js';
 import { overlapField, unknownActions } from './unknown.js';
 import { offset, isUnknown } from '../core/unknown.js';
+import { businessesOf } from '../core/business-store.js';
+import { COUNTS } from '../core/installment.js';
 
 export function openEditor(app, { kind = 'expense', entry = null } = {}) {
   const data = () => app.store.data;
@@ -32,11 +34,22 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
       if (!entry && preset) { state.scope = preset; scope.value = preset; }
       refresh();
     }), 'select', { id: 'category-button' });
-    const kindSelect = h('select', { 'aria-label': '種類', onchange: () => { state.kind = kindSelect.value; state.categoryID = null; drawSources(); refresh(); } },
+    const kindSelect = h('select', { 'aria-label': '種類', onchange: () => { state.kind = kindSelect.value; state.categoryID = null; drawSources(); drawSplit(); refresh(); } },
       h('option', { value: 'expense' }, '支出'), h('option', { value: 'income' }, '収入'));
     kindSelect.value = state.kind;
-    const scope = h('select', { 'aria-label': '区分', onchange: () => { state.scope = scope.value; } }, h('option', { value: 'personal' }, '個人用'), h('option', { value: 'business' }, '事業用'));
+    const scope = h('select', { 'aria-label': '区分', onchange: () => { state.scope = scope.value; drawBusiness(); } }, h('option', { value: 'personal' }, '個人用'), h('option', { value: 'business' }, '事業用'));
     scope.value = state.scope;
+    // 事業（事業用の記録で、事業を登録しているときだけ）
+    const business = h('select', { 'aria-label': '事業', onchange: () => { state.businessID = business.value || null; } });
+    const businessRow = h('label', { className: 'field' }, h('span', {}, '事業'), business);
+    function drawBusiness() {
+      const list = businessesOf(data());
+      const keep = state.businessID && !list.some((b) => b.id === state.businessID) ? businessesOf(data(), { archived: true }).filter((b) => b.id === state.businessID) : [];
+      business.replaceChildren(h('option', { value: '' }, '事業の指定なし'), ...[...list, ...keep].map((b) => h('option', { value: b.id }, b.isArchived ? `${b.name}（終了）` : b.name)));
+      business.value = state.businessID ?? '';
+      businessRow.hidden = !(state.scope === 'business' && (list.length || keep.length));
+      if (state.scope !== 'business') state.businessID = null;
+    }
     const source = h('select', { 'aria-label': '支払い方法・入金先' });
     function drawSources() {
       const value = source.value || (state.cardID ? `card:${state.cardID}` : state.accountID ? `account:${state.accountID}` : '');
@@ -47,16 +60,32 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
         ...(state.kind === 'expense' ? [h('optgroup', { label: 'クレジットカード' }, cards.map((c) => option('card', c)))] : []));
       source.value = [...source.options].some((o) => o.value === value) ? value : '';
     }
+    // 分割払い（カードで払う支出のときだけ）
+    const split = h('select', { 'aria-label': '支払い回数', onchange: () => { drawSplit(); refresh(); } }, h('option', { value: '' }, '一括払い'), COUNTS.map((n) => h('option', { value: String(n) }, `${n}回払い`)));
+    split.value = state.installment?.count ? String(state.installment.count) : '';
+    const fee = h('input', { type: 'text', inputMode: 'numeric', placeholder: '未入力（分からなければ空欄）', value: state.installment?.fee != null ? String(state.installment.fee) : '', 'aria-label': '分割の手数料の総額（円）', oninput: () => refresh() });
+    const splitRow = h('div', { className: 'stack', id: 'split-fields' }, h('label', { className: 'field' }, h('span', {}, '支払い回数'), split),
+      h('label', { className: 'field', id: 'split-fee-row' }, h('span', {}, '分割の手数料の総額（円。任意）'), fee),
+      h('p', { className: 'note' }, '支出は利用日に全額を記録し、カードの請求だけを月ごとに分けて表示します（目安）。手数料は請求に足して表示します。'));
+    const feeRow = splitRow.querySelector('#split-fee-row');
+    function drawSplit() {
+      const [prefix] = source.value.split(':');
+      splitRow.hidden = !(state.kind === 'expense' && prefix === 'card');
+      feeRow.hidden = !split.value;
+    }
     const store = h('input', { type: 'text', value: state.storeName ?? '', 'aria-label': '店舗名・入金元' });
     const memo = h('input', { type: 'text', value: state.memo ?? '', 'aria-label': 'メモ' });
     const current = () => {
       const [prefix, id] = source.value.split(':');
+      const feeValue = fee.value.trim() ? (/^[¥￥]?[0０]+円?$/.test(fee.value.trim()) ? 0 : parseAmount(fee.value).value ?? NaN) : null;
       return { ...state, day: day.value, amount: parseAmount(amount.value).value, accountID: prefix === 'account' ? id : null,
-        cardID: prefix === 'card' ? id : null, storeName: store.value, memo: memo.value };
+        cardID: prefix === 'card' ? id : null, storeName: store.value, memo: memo.value,
+        installment: state.kind === 'expense' && prefix === 'card' && split.value ? { count: Number(split.value), ...(feeValue == null ? {} : { fee: feeValue }) } : null,
+        businessID: state.scope === 'business' ? state.businessID ?? null : null };
     };
     // 新しい記録が不明金に含まれていそうなときだけ、注意を出す
     const covered = overlapField(app, () => (entry ? [] : [current()]));
-    source.addEventListener('change', () => covered.update());
+    source.addEventListener('change', () => { covered.update(); drawSplit(); });
     const save = button('保存', async () => {
       const draft = current();
       try {
@@ -77,6 +106,8 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
       covered.update();
     }
     drawSources();
+    drawBusiness();
+    drawSplit();
     refresh();
     const field = (label, control) => h('label', { className: 'field' }, h('span', {}, label), control);
     const receipt = entry?.receiptID && data().receipts.find((r) => r.id === entry.receiptID);
@@ -89,7 +120,7 @@ export function openEditor(app, { kind = 'expense', entry = null } = {}) {
       entry?.kind === 'expense' && refunded < entry.amount ? button('返金・取消を記録', () => { close(); refundEditor(app, entry); }, 'outline wide', { id: 'add-refund' }) : null,
       refunded ? null : field('種類', kindSelect), field('日付', day), field('金額（円）', amount), preview,
       h('div', { className: 'field' }, h('span', {}, '項目'), categoryButton),
-      field('区分', scope), field('支払い方法・入金先', source), field('店舗名・入金元', store), field('メモ', memo), covered.element, message,
+      field('区分', scope), businessRow, field('支払い方法・入金先', source), splitRow, field('店舗名・入金元', store), field('メモ', memo), covered.element, message,
       h('div', { className: 'actions' },
         entry ? button('削除', () => remove(app, entry, close), 'danger', { id: 'delete' }) : null,
         button('キャンセル', close), save));

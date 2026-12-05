@@ -1,4 +1,5 @@
 // 取引履歴・資産管理・分析・設定
+import { businessSheet } from './business.js';
 import { h, button, panel, row, note, confirmSheet, screenHead } from './dom.js';
 import { openImport } from './import.js';
 import { openExport, importBackup, keptCopies } from './backup.js';
@@ -112,7 +113,8 @@ export function settingsView(app) {
     panel('家計の設定',
       row('集計期間', BASES[F.effectiveBasis(data)]),
       choice('給料日・締め日と集計期間', '給料の予定と、ひと月の区切り方を決めます。', () => paydaySheet(app), { id: 'open-payday' }),
-      choice('項目の管理', '支出・収入の項目を追加・変更します。使わない項目は非表示にできます。', () => categoryManager(app), { id: 'open-categories' })),
+      choice('項目の管理', '支出・収入の項目を追加・変更します。使わない項目は非表示にできます。', () => categoryManager(app), { id: 'open-categories' }),
+      choice('事業の管理', '複数の事業を登録し、事業用の記録に事業を付けて、事業ごとの収支と投資の回収を見ます。', () => businessSheet(app), { id: 'open-businesses' })),
     notifyPanel(app),
     lockPanel(app),
     isWide() ? panel('キーボードの操作', SHORTCUTS.map(([key, text]) => row(key, text)), note('文字を入れている間と、入力の画面を開いている間は働きません。')) : null,
